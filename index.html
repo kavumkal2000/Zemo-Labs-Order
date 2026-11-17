@@ -145,6 +145,7 @@ body.slipmode .top, body.slipmode .panel{display:none!important} body.slipmode #
     <div class="monthpick"><label for="dashMonth" class="sr">Month</label><select id="dashMonth"></select></div>
   </div>
   <div class="grid kpis" id="kpis"></div>
+  <div class="card" style="margin-top:14px"><div class="card-h"><h3>Today</h3><span class="note" id="todayNote"></span></div><div class="grid kpis" id="todayKpis" style="margin-bottom:10px"></div><div class="tbl" id="activity"></div></div>
   <div class="grid two" style="margin-top:14px">
     <div class="card"><div class="card-h"><h3>Commission by rep</h3><span class="note" id="commRule"></span></div><div class="tbl" id="repTable"></div></div>
     <div class="card"><div class="card-h"><h3>Revenue by day</h3></div><div class="cal" id="cal"></div></div>
@@ -331,6 +332,15 @@ body.slipmode .top, body.slipmode .panel{display:none!important} body.slipmode #
     <p class="note">Tier prices come from the Zemo bulk pricing sheet. Cost is your fallback unit cost; once a Product purchase is logged, the weighted average of what you paid takes over. Changes save when you leave the field.</p>
   </div>
   <div class="card" style="margin-top:14px">
+    <div class="card-h"><h3>Backup &amp; restore</h3><span class="note">Download a full copy of the books. Keep one somewhere safe each week.</span></div>
+    <div class="row"><a class="btn primary" id="backupBtn" href="/backup" download>Download backup</a><label class="btn" style="margin:0;cursor:pointer">Restore from backup <input type="file" id="restoreFile" accept=".json,application/json" hidden></label><span class="note" id="restoreMsg"></span></div>
+    <p class="note">Restore replaces everything (orders, clients, products, settings) with the file's contents. The current data is saved to the server's backups folder first. Users and passwords are not affected.</p>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="card-h"><h3>Audit log</h3><div class="row"><input id="auditQ" placeholder="filter by user, order #, client…" style="width:240px"><span class="note">who changed what, newest first</span></div></div>
+    <div class="tbl" id="auditTable"></div>
+  </div>
+  <div class="card" style="margin-top:14px">
     <div class="card-h"><h3>Price change log</h3><span class="note">every tier or cost change, newest first. Past orders keep the cost that applied when they were sold.</span></div>
     <div class="tbl" id="priceLog"></div>
   </div>
@@ -346,7 +356,7 @@ body.slipmode .top, body.slipmode .panel{display:none!important} body.slipmode #
 (() => {
 'use strict';
 // ---------- state ----------
-const S = { hasLogo: false, settings: null, products: [], clients: [], orders: [], purchases: [], priceHistory: [], payouts: [], closes: [], requests: [], slipOrderId: null, slipKind: 'invoice', closeMonth: null, payWeek: null, repViewWeek: null, repView: null, repViewMonth: null, db: null, canWrite: null, downloads: null, editingId: null, dashMonth: null, ordersMonth: 'all' };
+const S = { hasLogo: false, audit: [], settings: null, products: [], clients: [], orders: [], purchases: [], priceHistory: [], payouts: [], closes: [], requests: [], slipOrderId: null, slipKind: 'invoice', closeMonth: null, payWeek: null, repViewWeek: null, repView: null, repViewMonth: null, db: null, canWrite: null, downloads: null, editingId: null, dashMonth: null, ordersMonth: 'all' };
 const DEFAULTS = { squareFeePct: 0.05, deductSquareFromCommission: true, packagingFallback: 3, chaseDays: 14, revenueBasis: 'paid', shipping: [], reps: [], paymentMethods: ['Zelle','ACH','Square','Cash/Other'] };
 const $ = id => document.getElementById(id);
 const fmt = n => (n == null || isNaN(n)) ? '—' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -671,7 +681,20 @@ $('purchTable').addEventListener('click', async e => { const tr = e.target.close
 
 // ---------- dashboard ----------
 function kpi(l, v, cls) { return `<div class="kpi"><div class="l">${l}</div><div class="v ${cls || ''}">${v}</div></div>`; }
+function renderActivity() {
+  const t = today(); const ps = purchaseStats(); const items = [];
+  for (const o of S.orders) { const c = calcOrder(o, ps); if (o.date === t) items.push({ at: o.createdAt || (o.date + 'T00:00:00'), k: 'order', text: `Order ${o.num} — ${o.client} — ${fmt(c.total)}${o.rep ? ' (' + o.rep + ')' : ''}`, cls: 'neutral', label: 'Order' });
+    if (o.paid && o.datePaid === t) items.push({ at: o.updatedAt || (t + 'T12:00:00'), k: 'paid', text: `Paid ${o.num} — ${o.client} — ${fmt(c.total)}${o.payment ? ' via ' + o.payment : ''}`, cls: 'good', label: 'Paid' }); }
+  for (const r of S.requests) { if ((r.submittedAt || '').slice(0, 10) === t) items.push({ at: r.submittedAt, k: 'req', text: `Online request from ${r.clinic} — ${r.lines.reduce((a, l) => a + l.qty, 0)} units${r.status !== 'pending' ? ' · ' + r.status : ''}`, cls: r.status === 'pending' ? 'warn' : 'neutral', label: 'Request' }); }
+  for (const pu of S.purchases) if (pu.date === t) items.push({ at: pu.createdAt || (t + 'T00:00:00'), k: 'purch', text: `Purchase — ${pu.category}${pu.product ? ' · ' + pu.product + ' ×' + pu.qty : ''} — ${fmt(pu.total)}`, cls: 'neutral', label: 'Purchase' });
+  const todays = S.orders.filter(o => o.date === t); const paidT = S.orders.filter(o => o.paid && o.datePaid === t); const pend = S.requests.filter(r => r.status === 'pending').length;
+  $('todayKpis').innerHTML = kpi('Orders today', todays.length) + kpi('Booked today', fmt(todays.reduce((a, o) => a + calcOrder(o, ps).total, 0))) + kpi('Collected today', fmt(paidT.reduce((a, o) => a + calcOrder(o, ps).total, 0)), paidT.length ? 'good' : '') + kpi('Requests waiting', pend, pend ? 'bad' : 'good') + kpi('Unshipped', S.orders.filter(o => !o.shipped).length);
+  $('todayNote').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  items.sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+  $('activity').innerHTML = items.length ? `<table><tbody>` + items.slice(0, 30).map(i => `<tr><td class="num" style="width:70px">${esc((i.at || '').slice(11, 16))}</td><td style="width:90px"><span class="chip ${i.cls}">${i.label}</span></td><td style="white-space:normal">${esc(i.text)}</td></tr>`).join('') + `</tbody></table>` : `<div class="empty">Nothing yet today.</div>`;
+}
 function renderDash() {
+  renderActivity();
   const months = monthsAvailable(); if (!S.dashMonth || !months.includes(S.dashMonth)) S.dashMonth = months[0];
   $('dashMonth').innerHTML = months.map(m => `<option value="${m}"${m === S.dashMonth ? ' selected' : ''}>${monthLabel(m)}</option>`).join('');
   const st = settings(); const ps = purchaseStats(); const orders = S.orders.filter(o => ym(recDate(o)) === S.dashMonth); const calc = orders.map(o => [o, calcOrder(o, ps)]); const booked = S.orders.filter(o => ym(o.date) === S.dashMonth); const openAll = S.orders.filter(o => !o.paid);
@@ -745,6 +768,22 @@ $('addProduct').onclick = async () => { const order = Math.max(0, ...S.products.
 $('clientEdit').addEventListener('change', async e => { if (!e.target.classList.contains('ce')) return; const tr = e.target.closest('tr'); const c = S.clients.find(x => x.id === tr.dataset.id); if (!c) return; const nc = Object.assign({}, c); tr.querySelectorAll('.ce').forEach(inp => nc[inp.dataset.k] = inp.value.trim()); if (!nc.name) return; if (await write('clients', c.id, nc)) toast('Client saved'); });
 $('clientEdit').addEventListener('click', async e => { if (!e.target.classList.contains('ce-del')) return; const tr = e.target.closest('tr'); if (!e.target.dataset.armed) { e.target.dataset.armed = '1'; e.target.textContent = 'Remove?'; e.target.classList.add('danger'); return; } await remove('clients', tr.dataset.id); toast('Client removed'); });
 $('addClient').onclick = async () => { await write('clients', uid(), { name: 'New client', state: 'FL', contact: '', email: '', phone: '', defaultShipping: '', notes: '' }); toast('Client added — edit the name'); };
+
+// ---------- audit log + restore ----------
+let restoreArmed = null;
+function renderAudit() {
+  const q = ($('auditQ').value || '').toLowerCase(); let rows = S.audit.slice().sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+  if (q) rows = rows.filter(a => (a.by + ' ' + a.col + ' ' + a.label + ' ' + a.action + ' ' + (a.changed || []).join(' ')).toLowerCase().includes(q));
+  rows = rows.slice(0, 200);
+  const colName = { orders: 'Order', clients: 'Client', products: 'Product', purchases: 'Purchase', settings: 'Settings', requests: 'Request', payouts: 'Payout', closes: 'Month close', priceHistory: 'Price log', db: 'Database' };
+  $('auditTable').innerHTML = rows.length ? `<table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>What</th><th>Fields changed</th></tr></thead><tbody>` + rows.map(a => `<tr><td class="num">${esc((a.at || '').slice(0, 16).replace('T', ' '))}</td><td>${esc(a.by)}</td><td><span class="chip ${a.action === 'delete' || a.action === 'restore' ? 'bad' : a.action === 'create' ? 'good' : 'neutral'}">${esc(a.action)}</span></td><td>${esc(colName[a.col] || a.col)} · ${esc(a.label)}</td><td class="note" style="white-space:normal">${esc((a.changed || []).join(', '))}</td></tr>`).join('') + `</tbody></table>` : `<div class="empty">No changes recorded yet. Every save, delete, backup and restore from now on is logged here.</div>`;
+}
+$('auditQ').addEventListener('input', renderAudit);
+$('restoreFile').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const text = await f.text(); let d; try { d = JSON.parse(text); } catch (x) { $('restoreMsg').textContent = 'That file is not valid JSON.'; return; }
+  if (!d || !Array.isArray(d.orders)) { $('restoreMsg').textContent = 'That is not a Zemo backup file.'; return; }
+  restoreArmed = text; $('restoreMsg').innerHTML = `Replace everything with <b>${d.orders.length} orders, ${(d.products || []).length} products, ${(d.clients || []).length} clients</b>? <button class="btn sm danger" id="restoreYes">Yes, restore</button> <button class="btn sm" id="restoreNo">Cancel</button>`; });
+document.addEventListener('click', async e => { if (e.target.id === 'restoreNo') { restoreArmed = null; $('restoreMsg').textContent = ''; }
+  if (e.target.id === 'restoreYes' && restoreArmed) { const r = await fetch('/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: restoreArmed }); const j = await r.json().catch(() => ({})); restoreArmed = null; $('restoreMsg').textContent = r.ok ? `Restored: ${j.orders} orders, ${j.products} products, ${j.clients} clients.` : (j.error || 'Restore failed.'); if (r.ok) toast('Restored — reloading'); if (r.ok) setTimeout(() => location.reload(), 1200); } });
 
 // ---------- price log ----------
 function renderPriceLog() {
@@ -965,7 +1004,7 @@ async function remove(col, id) { if (S.db) { try { await S.db.collection(col).do
 function applyLocal(col, id, data) { if (col === 'settings') { S.settings = data; return; } const arr = S[col]; const i = arr.findIndex(x => x.id === id); if (data) { data.id = id; if (i >= 0) arr[i] = data; else arr.push(data); } else if (i >= 0) arr.splice(i, 1); }
 function setReadOnly() { S.canWrite = false; document.querySelectorAll('.btn.primary, #addLine, #addProduct, #addClient').forEach(b => b.disabled = true); $('statusText').textContent = 'View only'; }
 let renderQueued = false;
-function renderAll() { if (renderQueued) return; renderQueued = true; requestAnimationFrame(() => { renderQueued = false; renderDash(); renderOrders(); renderInventory(); renderPurchases(); renderSettings(); renderPriceLog(); renderReceivables(); renderPayouts(); renderClose(); renderRepView(); renderRequests(); renderSlip(); renderLots(); if (!S.editingId) { const st = settings(); if ($('oRep').options.length <= 1) resetOrderForm(); } renderLines(); }); }
+function renderAll() { if (renderQueued) return; renderQueued = true; requestAnimationFrame(() => { renderQueued = false; renderDash(); renderOrders(); renderInventory(); renderPurchases(); renderSettings(); renderPriceLog(); renderReceivables(); renderPayouts(); renderClose(); renderRepView(); renderRequests(); renderSlip(); renderLots(); renderAudit(); if (!S.editingId) { const st = settings(); if ($('oRep').options.length <= 1) resetOrderForm(); } renderLines(); }); }
 
 function localAdapter() {
   const listeners = {}; const cache = {};
@@ -990,11 +1029,11 @@ async function boot() {
   S.db = db; $('dot').classList.add('on'); $('statusText').textContent = claude ? 'Live · shared' : (meLocal ? meLocal.name + ' (' + meLocal.role + ')' : 'Local server');
   if (meLocal) { $('acct').hidden = false; $('acctUsers').hidden = meLocal.role !== 'owner'; const bm = $('brandMark'); bm.onload = () => { S.hasLogo = true; bm.style.display = 'block'; renderSlip(); }; bm.onerror = () => { bm.style.display = 'none'; }; bm.src = '/logo-mark.png?' + Date.now();
     if (meLocal.role === 'rep') { S.repView = slug(meLocal.rep); document.body.classList.add('repmode'); }
-    if (meLocal.role === 'staff') { S.canWrite = true; document.querySelectorAll('#panel-settings .card').forEach((c, i) => { if (i < 3) c.classList.add('ro'); }); const n = document.createElement('p'); n.className = 'note'; n.textContent = 'Pricing, fees, shipping rates and commission are owner-only. You can add clients and enter orders.'; document.getElementById('panel-settings').prepend(n); document.querySelectorAll('#lockMonth').forEach(b => b.disabled = true); } }
+    if (meLocal.role === 'staff') { S.canWrite = true; document.querySelectorAll('#panel-settings .card').forEach((c, i) => { if (i < 3) c.classList.add('ro'); }); [$('backupBtn'), $('restoreFile'), $('auditTable')].forEach(el => { const card = el.closest('.card'); if (card) card.hidden = true; }); const n = document.createElement('p'); n.className = 'note'; n.textContent = 'Pricing, fees, shipping rates and commission are owner-only. You can add clients and enter orders.'; document.getElementById('panel-settings').prepend(n); document.querySelectorAll('#lockMonth').forEach(b => b.disabled = true); } }
   if (user) { try { S.canWrite = await user.can('data.write'); if (S.canWrite === false) setReadOnly(); const admin = await user.canEdit(); if (admin === false) { document.querySelectorAll('#panel-settings .card').forEach((c, i) => { if (i < 3) c.classList.add('ro'); }); const n = document.createElement('p'); n.className = 'note'; n.textContent = 'Pricing, fees, shipping rates and commission are locked to the owner. You can still add clients and enter orders.'; document.getElementById('panel-settings').prepend(n); } } catch (e) {} }
   const onErr = e => { $('statusText').textContent = 'Connection issue: ' + (e.code || ''); $('dot').classList.remove('on'); };
   db.doc('settings/main').onSnapshot(s => { S.settings = s.exists ? s.data() : null; renderAll(); }, onErr);
-  for (const col of ['products', 'clients', 'orders', 'purchases', 'priceHistory', 'payouts', 'closes', 'requests']) db.collection(col).onSnapshot(q => { S[col] = q.docs.map(d => Object.assign({ id: d.id }, d.data())); renderAll(); }, onErr);
+  for (const col of ['products', 'clients', 'orders', 'purchases', 'priceHistory', 'payouts', 'closes', 'requests', 'audit']) db.collection(col).onSnapshot(q => { S[col] = q.docs.map(d => Object.assign({ id: d.id }, d.data())); renderAll(); }, onErr);
 }
 boot();
 })();

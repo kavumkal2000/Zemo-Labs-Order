@@ -8,8 +8,12 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const PORT = process.env.PORT || 8080;
 const DATA_DIR = process.env.DATA_DIR || __dirname;
 const DATA = path.join(DATA_DIR, 'data.json'), USERS = path.join(DATA_DIR, 'users.json'), SECRET_FILE = path.join(DATA_DIR, 'secret.key'), BACKUPS = path.join(DATA_DIR, 'backups');
-const COLS = ['settings', 'products', 'clients', 'orders', 'purchases', 'priceHistory', 'payouts', 'closes', 'requests'];
+const COLS = ['settings', 'products', 'clients', 'orders', 'purchases', 'priceHistory', 'payouts', 'closes', 'requests', 'audit'];
 const OWNER_ONLY = new Set(['settings', 'products', 'priceHistory', 'payouts', 'closes']);
+const AUDIT_MAX = 5000;
+function audit(user, action, col, id, before, after) { const label = (after && (after.num || after.name || after.clinic)) || (before && (before.num || before.name || before.clinic)) || id; const e = { id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), by: user.username, action, col, docId: id, label: String(label).slice(0, 80) };
+  if (action === 'update' && before && after) { const ch = []; for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) { if (k.startsWith('_') || k === 'updatedAt') continue; const a = JSON.stringify(before[k]), b = JSON.stringify(after[k]); if (a !== b) ch.push(k); } e.changed = ch.slice(0, 20); }
+  db.audit.push(e); if (db.audit.length > AUDIT_MAX) db.audit.splice(0, db.audit.length - AUDIT_MAX); }
 const SESSION_DAYS = 30;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -114,11 +118,13 @@ function usersPage(me, err) {
 
 // ---- data views per role ----
 function viewFor(user, col, docs) {
+  if (col === 'audit' && user.role !== 'owner') return [];
   if (user.role !== 'rep') return docs;
   if (col === 'orders') return docs.filter(o => o.rep === user.rep).map(o => ({ id: o.id, num: o.num, date: o.date, datePaid: o.datePaid, paid: !!o.paid, client: o.client, rep: o.rep, payment: o.payment, shippingType: o.shippingType, shippingCharge: o.shippingCharge, discountAmt: o.discountAmt, discountPct: o.discountPct, feeWaived: !!o.feeWaived, lines: (o.lines || []).map(l => ({ product: l.product, qty: l.qty, unitPrice: l.unitPrice, promo: l.promo })) })); // no costs, notes, provider, tracking, carrier cost
   if (col === 'settings') return docs.map(s => ({ id: s.id, squareFeePct: s.squareFeePct, deductSquareFromCommission: s.deductSquareFromCommission, revenueBasis: s.revenueBasis, reps: (s.reps || []).filter(r => r.name === user.rep), shipping: (s.shipping || []).map(x => ({ name: x.name, charge: x.charge, cost: 0 })), paymentMethods: [] }));
   if (col === 'products') return docs.map(p => ({ id: p.id, name: p.name, order: p.order }));
   if (col === 'payouts') return docs.filter(p => p.rep === user.rep);
+  if (col === 'audit') return [];
   if (col === 'closes') return docs.map(c => ({ id: c.id, closedAt: c.closedAt, snapshot: { month: c.snapshot.month, pnl: {}, reps: Object.fromEntries(Object.entries(c.snapshot.reps || {}).filter(([n]) => n === user.rep)), repOrders: Object.fromEntries(Object.entries(c.snapshot.repOrders || {}).filter(([n]) => n === user.rep)), inv: [], invTotal: 0, recv: [], recvTotal: 0, purchases: 0 } }));
   return [];
 }
@@ -156,6 +162,15 @@ http.createServer(async (req, res) => {
   if (p === '/api/public/ping') return json(res, 200, { ok: true });
   if (!me) { if (p.startsWith('/api/')) return json(res, 401, { error: 'sign in' }); return redirect(res, '/login?next=' + encodeURIComponent(p)); }
 
+  if ((p === '/backup' || p === '/restore') && (me.role !== 'owner' || me.readOnly)) return json(res, 403, { error: 'owner only' });
+  if (p === '/backup' && me.role === 'owner' && !me.readOnly) { audit(me, 'backup', 'db', 'all', null, null); save(); res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="zemo-backup-${new Date().toISOString().slice(0, 10)}.json"`, 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(db, null, 1)); }
+  if (p === '/restore' && req.method === 'POST' && me.role === 'owner' && !me.readOnly) {
+    let d; try { d = JSON.parse(await body(req) || '{}'); } catch (e) { return json(res, 400, { error: 'That file is not valid JSON.' }); }
+    if (!d || typeof d !== 'object' || !Array.isArray(d.orders) || !Array.isArray(d.products)) return json(res, 400, { error: 'That file is not a Zemo backup (no orders/products arrays).' });
+    try { fs.mkdirSync(BACKUPS, { recursive: true }); fs.copyFileSync(DATA, path.join(BACKUPS, 'pre-restore-' + Date.now() + '.json')); } catch (e) {}
+    const keepAudit = db.audit || []; for (const c of COLS) db[c] = Array.isArray(d[c]) ? d[c] : []; db.audit = keepAudit; audit(me, 'restore', 'db', 'all', null, { name: `${d.orders.length} orders, ${d.products.length} products, ${(d.clients || []).length} clients` }); save();
+    return json(res, 200, { ok: true, orders: db.orders.length, products: db.products.length, clients: db.clients.length });
+  }
   if (p === '/users' || p.startsWith('/users/')) {
     if (p === '/users/password' && req.method === 'POST') { const f = form(await body(req)); if ((f.password || '').length < 12) return html(res, 400, usersPage(me, 'Password must be at least 12 characters.')); me.hash = hash(f.password); saveUsers(); return redirect(res, '/users'); }
     if (me.role !== 'owner') return html(res, 403, PAGE('Not allowed', '<div class="card"><h1>Owner only</h1><a href="/">Back</a></div>'));
@@ -173,8 +188,9 @@ http.createServer(async (req, res) => {
     if (me.readOnly || !canWrite(me, col)) return json(res, 403, { error: 'not allowed for your role' });
     if (!id) return json(res, 400, { error: 'id required' });
     const b = await body(req); const i = db[col].findIndex(d => d.id === id);
-    if (req.method === 'DELETE') { if (i >= 0) db[col].splice(i, 1); save(); return json(res, 204); }
-    if (req.method === 'PUT') { let d; try { d = JSON.parse(b || '{}'); } catch (e) { return json(res, 400, { error: 'bad json' }); } if (typeof d !== 'object' || Array.isArray(d)) return json(res, 400, { error: 'bad doc' }); d.id = id; d._by = me.username; d._at = new Date().toISOString(); if (i >= 0) db[col][i] = d; else db[col].push(d); save(); return json(res, 200, d); }
+    if (col === 'audit') return json(res, 403, { error: 'audit log is read-only' });
+    if (req.method === 'DELETE') { if (i >= 0) { audit(me, 'delete', col, id, db[col][i], null); db[col].splice(i, 1); } save(); return json(res, 204); }
+    if (req.method === 'PUT') { let d; try { d = JSON.parse(b || '{}'); } catch (e) { return json(res, 400, { error: 'bad json' }); } if (typeof d !== 'object' || Array.isArray(d)) return json(res, 400, { error: 'bad doc' }); d.id = id; d._by = me.username; d._at = new Date().toISOString(); audit(me, i >= 0 ? 'update' : 'create', col, id, i >= 0 ? db[col][i] : null, d); if (i >= 0) db[col][i] = d; else db[col].push(d); save(); return json(res, 200, d); }
     return json(res, 405, { error: 'method not allowed' });
   }
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });

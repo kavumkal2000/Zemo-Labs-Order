@@ -79,6 +79,10 @@ Orders tab → **Import Square CSV** → upload the Transactions export from Squ
 
 Purchases tab → log a Product restock with a **Lot #** and a **COA link/ref**. Inventory tab → "Lots & COAs" shows each lot's received / shipped / on-hand and its COA. On an order line, type the Lot # shipped (dropdown suggests lots with stock); it prints on the packing slip and invoice.
 
+## Backup, restore, audit log
+
+Catalog & Settings (owner only): **Download backup** saves the entire database as one JSON file. Do this weekly and keep it off the server (cloud drive, etc.). **Restore from backup** replaces everything with a chosen file (the current data is saved to `backups/` first). The **Audit log** lists every create/update/delete with who did it and which fields changed. The Dashboard's **Today** card shows orders, payments, requests and purchases as they happen.
+
 ## Letting Claude read the site (optional)
 
 Render → your service → **Environment** → Add variable `REPORT_TOKEN` = a long random string (e.g. 32+ characters). Save (the service restarts).
