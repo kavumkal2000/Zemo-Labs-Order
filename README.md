@@ -67,6 +67,10 @@ Runs on port 8080 (set `PORT` to change). Make it start on boot with Task Schedu
 - **Updates:** when Claude gives you a new `index.html` / `server.js`, replace the files and redeploy (Render redeploys automatically on git push). Data is untouched.
 - **Password reset:** owner can remove and re-add a user; the owner's own password is changed on the Users page. If the owner is locked out, delete `users.json` on the disk and the setup screen returns (data is not affected).
 
+## Daily flow
+
+Orders opens on **Open work** (anything unshipped or unpaid); chips switch to To ship / Unpaid / All. After saving an order a bar offers Invoice · Packing slip · Another order. **📦 Pick list** prints the day's packing sheet; type tracking numbers right on it (or on the order row) and press Enter to mark shipped. On a phone, orders show as cards with Ship / Paid / Invoice buttons. Keys: **N** = new order, **Ctrl/⌘+S** = save.
+
 ## Fast order entry
 
 - **↻ Reorder** on any order row copies it into a new order for that clinic (prices refresh to current tiers).
