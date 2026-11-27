@@ -116,6 +116,9 @@ body.repmode #panel-repview{display:block}
 .slip .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.75rem;font-weight:700;letter-spacing:.04em}
 .slipbar{display:flex;gap:8px;justify-content:center;margin:0 auto 14px;max-width:760px;flex-wrap:wrap}
 body.slipmode .top, body.slipmode .panel{display:none!important} body.slipmode #panel-slip{display:block!important}
+body.clientmode .top, body.clientmode .panel{display:none!important} body.clientmode #panel-client{display:block!important}
+body.pickmode .top, body.pickmode .panel{display:none!important} body.pickmode #panel-pick{display:block!important}
+.clientlink{color:var(--accent);cursor:pointer;text-decoration:underline dotted}
 @media print{body{background:#fff}.top,.slipbar,.tabs{display:none!important}.slip{border:0;border-radius:0;padding:0;max-width:none}main{padding:0;max-width:none}}
 .req{border-left:4px solid var(--warn);padding-left:12px}
 </style>
@@ -151,7 +154,7 @@ body.slipmode .top, body.slipmode .panel{display:none!important} body.slipmode #
 
     </div>
     <div class="card-h">
-    <h2>Orders</h2><button class="btn primary" id="newOrderBtn">+ New order</button>
+    <h2>Orders</h2><button class="btn primary" id="newOrderBtn">+ New order</button><button class="btn" id="pickBtn" title="Everything unshipped, grouped for packing">📦 Pick list <span class="chip warn" id="pickBadge" hidden>0</span></button>
     <div class="row">
       <select id="ordersMonth" style="width:auto"></select>
       <select id="ordersFilter" style="width:auto"><option value="all">All</option><option value="unpaid">Unpaid</option><option value="unshipped">Unshipped</option></select>
@@ -225,6 +228,14 @@ body.slipmode .top, body.slipmode .panel{display:none!important} body.slipmode #
 </section>
 
 <!-- PACKING SLIP / INVOICE -->
+<section class="panel" id="panel-client">
+  <div class="slipbar"><button class="btn" id="clientBack">← Back</button><button class="btn primary" id="clientNewOrder">+ New order for this clinic</button><button class="btn" id="clientReorder">↻ Reorder last</button><button class="btn" id="clientCopyReminder">Copy balance reminder</button></div>
+  <div id="clientBody"></div>
+</section>
+<section class="panel" id="panel-pick">
+  <div class="slipbar"><button class="btn" id="pickBack">← Back to orders</button><button class="btn primary" id="pickPrint">Print pick list</button></div>
+  <div id="pickBody"></div>
+</section>
 <section class="panel" id="panel-slip">
   <div class="slipbar"><button class="btn" id="slipBack">← Back to orders</button><button class="btn" id="slipMode">Show as packing slip</button><button class="btn primary" id="slipPrint">Print / Save PDF</button><button class="btn" id="slipCopy">Copy invoice text</button></div>
   <div id="slipBody"></div>
@@ -481,6 +492,7 @@ function showTab(name) {
   if (name === 'orders') { $('panel-new').hidden = !openForm; $('ordersListWrap').hidden = openForm; if (openForm && !S.editingId && !$('oDate').value) resetOrderForm(); }
 }
 $('homeAlerts').addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); showTab(a.dataset.go); } });
+document.addEventListener('click', e => { const el = e.target.closest('.clientlink'); if (el && !el.closest('#ordersTable')) { e.preventDefault(); openClient(el.dataset.client); } });
 $('newOrderBtn').onclick = () => { resetOrderForm(); loadDraft(); showTab('new'); window.scrollTo({ top: 0 }); };
 $('resetOrder').addEventListener('click', () => { try { localStorage.removeItem(DRAFT_KEY); } catch (e) {} });
 document.getElementById('panel-new').addEventListener('input', () => { clearTimeout(window._draftT); window._draftT = setTimeout(saveDraft, 600); });
@@ -596,7 +608,7 @@ function renderOrders() {
     calc.map(([o, c]) => {
       const days = o.paid ? '' : Math.max(0, Math.round((Date.now() - new Date(o.date + 'T00:00:00')) / 864e5));
       const items = (o.lines || []).map(l => `${l.qty}× ${esc(l.product)}`).join(', ');
-      return `<tr class="clickable" data-id="${o.id}"><td class="num">${esc(o.num)}</td><td class="num">${esc(o.date)}</td><td>${esc(o.client)}</td><td style="white-space:normal;min-width:220px;font-size:.85rem">${items}</td><td>${esc(o.shippingType)}</td><td>${esc(o.payment)}</td>
+      return `<tr class="clickable" data-id="${o.id}"><td class="num">${esc(o.num)}</td><td class="num">${esc(o.date)}</td><td><span class="clientlink" data-client="${esc(o.client)}">${esc(o.client)}</span></td><td style="white-space:normal;min-width:220px;font-size:.85rem">${items}</td><td>${esc(o.shippingType)}</td><td>${esc(o.payment)}</td>
         <td class="r num">${fmt(c.total)}${c.discount ? `<br><span class="note">−${fmt(c.discount)} disc.</span>` : ''}</td><td class="r num">${c.feeWaived ? `<span class="chip warn" title="Square fee ${fmt(c.squareCost)} absorbed">not charged</span>` : fmt(c.square)}</td><td class="r num">${fmt(c.commission)}</td><td class="r num ${c.profit < 0 ? 'bad' : ''}">${fmt(c.profit)}</td>
         <td style="white-space:nowrap">${o.shipped ? `<button class="chip good tog" data-k="shipped" style="border:0;cursor:pointer">Shipped</button>${o.tracking ? '<br>' + trackLink(o.tracking) : ''}` : `<input class="edit num shipTrack" placeholder="paste tracking → ships" style="width:150px;font-size:.8rem" title="Paste a tracking number and press Enter to mark shipped" value=""> <button class="chip warn tog" data-k="shipped" style="border:0;cursor:pointer" title="Mark shipped without tracking">Unshipped</button>`}</td>
         <td><button class="chip ${o.paid ? 'good' : 'bad'} tog" data-k="paid" style="border:0;cursor:pointer">${o.paid ? 'Paid' : 'Unpaid'}</button></td>
@@ -607,6 +619,7 @@ function renderOrders() {
 $('ordersTable').addEventListener('keydown', async e => { if (e.key !== 'Enter' || !e.target.classList.contains('shipTrack')) return; e.preventDefault(); const tr = e.target.closest('tr[data-id]'); const o = S.orders.find(x => x.id === tr.dataset.id); const t = e.target.value.trim(); if (!o || !t) return; await write('orders', o.id, Object.assign({}, o, { tracking: t, shipped: true, updatedAt: new Date().toISOString() })); toast('Shipped ' + o.num); });
 $('ordersTable').addEventListener('click', async e => {
   if (e.target.classList.contains('shipTrack') || e.target.tagName === 'A') { e.stopPropagation(); if (e.target.tagName !== 'A') return; }
+  if (e.target.classList.contains('clientlink')) { openClient(e.target.dataset.client); return; }
   const tr = e.target.closest('tr[data-id]'); if (!tr) return; const o = S.orders.find(x => x.id === tr.dataset.id); if (!o) return;
   if (e.target.classList.contains('tog')) { const k = e.target.dataset.k; const upd = { [k]: !o[k], updatedAt: new Date().toISOString() }; if (k === 'paid' && !o.paid && !o.datePaid) upd.datePaid = today(); await write('orders', o.id, Object.assign({}, o, upd)); return; }
   if (e.target.classList.contains('slip')) { openSlip(o.id); return; }
@@ -747,7 +760,7 @@ function renderDash() {
   // clients
   const cl = {}; for (const [o, c] of calc) { const e = cl[o.client] || (cl[o.client] = { sales: 0, n: 0, unpaid: 0, paid: 0 }); e.sales += c.total; e.n++; if (o.paid) e.paid++; else e.unpaid += c.total; }
   const clRows = Object.entries(cl).sort((a, b) => b[1].sales - a[1].sales);
-  $('clientTable').innerHTML = clRows.length ? `<table><thead><tr><th>#</th><th>Client</th><th class="r">Sales</th><th class="r">Orders</th><th class="r">Paid</th><th class="r">Outstanding</th></tr></thead><tbody>` + clRows.map(([n, e], i) => `<tr><td class="num">${i + 1}</td><td>${esc(n)}</td><td class="r num">${fmt(e.sales)}</td><td class="r num">${e.n}</td><td class="r num">${e.paid}/${e.n}</td><td class="r num ${e.unpaid ? 'bad' : ''}">${fmt(e.unpaid)}</td></tr>`).join('') + `</tbody></table>` : `<div class="empty">No sales this month yet.</div>`;
+  $('clientTable').innerHTML = clRows.length ? `<table><thead><tr><th>#</th><th>Client</th><th class="r">Sales</th><th class="r">Orders</th><th class="r">Paid</th><th class="r">Outstanding</th></tr></thead><tbody>` + clRows.map(([n, e], i) => `<tr><td class="num">${i + 1}</td><td><span class="clientlink" data-client="${esc(n)}">${esc(n)}</span></td><td class="r num">${fmt(e.sales)}</td><td class="r num">${e.n}</td><td class="r num">${e.paid}/${e.n}</td><td class="r num ${e.unpaid ? 'bad' : ''}">${fmt(e.unpaid)}</td></tr>`).join('') + `</tbody></table>` : `<div class="empty">No sales this month yet.</div>`;
   // reorder
   const inv = inventoryRows().filter(r => r.status !== 'OK');
   $('reorderTable').innerHTML = inv.length ? `<table><thead><tr><th>Product</th><th class="r">Closing</th><th class="r">Reorder pt</th><th>Status</th></tr></thead><tbody>` + inv.map(r => `<tr><td>${esc(r.p.name)}</td><td class="r num">${r.closing}</td><td class="r num">${r.p.reorderPt ?? ''}</td><td><span class="chip ${r.status === 'REORDER' ? 'warn' : 'bad'}">${r.status}</span></td></tr>`).join('') + `</tbody></table>` : `<div class="empty">Everything is above its reorder point.</div>`;
@@ -974,6 +987,45 @@ $('repviewExport').onclick = () => { const st = settings(); const repCfg = st.re
   rows.push([], ['Sales', r.sales.toFixed(2)], ['Rate', (r.rate * 100).toFixed(1) + '%'], ['Commission', r.base.toFixed(2)]); if (r.threshold) rows.push(['Tier bonus', r.bonus.toFixed(2)]); rows.push(['TOTAL COMMISSION', r.total.toFixed(2)]);
   download(`zemo-statement-${slug(n)}-${S.repViewMonth}.csv`, toCsv(rows)); };
 
+// ---------- clinic page ----------
+S.clientView = null;
+function openClient(name) { S.clientView = name; document.body.classList.add('clientmode'); renderClient(); window.scrollTo({ top: 0 }); }
+function closeClient() { document.body.classList.remove('clientmode'); S.clientView = null; }
+$('clientBack').onclick = closeClient;
+function clientOrders(name) { return S.orders.filter(o => o.client === name).sort((a, b) => (b.date + b.num).localeCompare(a.date + a.num)); }
+function renderClient() {
+  if (!S.clientView) return; const name = S.clientView; const c = S.clients.find(x => x.name === name) || { name }; const ps = purchaseStats(); const os = clientOrders(name).map(o => ({ o, c: calcOrder(o, ps) }));
+  const total = os.reduce((a, x) => a + x.c.total, 0); const open = os.filter(x => !x.o.paid); const openAmt = open.reduce((a, x) => a + x.c.total, 0); const last = os[0]; const first = os[os.length - 1];
+  const prod = {}; for (const x of os) for (const l of x.c.lines) { const e = prod[l.product] || (prod[l.product] = { qty: 0, sales: 0, last: '' }); e.qty += +l.qty || 0; e.sales += l.total; if (x.o.date > e.last) e.last = x.o.date; }
+  const prodRows = Object.entries(prod).sort((a, b) => b[1].sales - a[1].sales);
+  const days = last ? Math.round((Date.now() - new Date(last.o.date + 'T00:00:00')) / 864e5) : null; const avgGap = os.length >= 3 ? Math.round((new Date(first.o.date) - new Date(last.o.date)) / 864e5 / -(os.length - 1)) : null;
+  $('clientBody').innerHTML = `<div class="card"><div class="card-h"><div><h2>${esc(name)}</h2><div class="note">${[c.contact, c.email, c.phone, c.state].filter(Boolean).map(esc).join(' · ') || 'No contact details yet — add them under Settings → Clients'}${c.defaultRep ? ' · Rep: ' + esc(c.defaultRep) : ''}${c.defaultShipping ? ' · Ships: ' + esc(c.defaultShipping) : ''}</div>${c.notes ? `<div class="note">${esc(c.notes)}</div>` : ''}</div></div>
+    <div class="grid kpis">${kpi('Lifetime sales', fmt(total))}${kpi('Orders', os.length)}${kpi('Avg order', fmt(os.length ? total / os.length : null))}${kpi('Open balance', fmt(openAmt), openAmt ? 'bad' : 'good')}${kpi('Last order', last ? days + 'd ago' : '—', days != null && avgGap && days > avgGap * 1.5 ? 'warn' : '')}${kpi('Usually orders every', avgGap ? avgGap + ' days' : '—')}</div></div>
+    ${days != null && avgGap && days > avgGap * 1.5 ? `<div class="banner" style="margin-top:12px">Overdue for a reorder — last order was ${days} days ago, they usually order every ~${avgGap} days.</div>` : ''}
+    <div class="grid two" style="margin-top:14px">
+      <div class="card"><div class="card-h"><h3>What they buy</h3></div><div class="tbl">${prodRows.length ? `<table><thead><tr><th>Product</th><th class="r">Units</th><th class="r">Spend</th><th>Last</th></tr></thead><tbody>` + prodRows.map(([n, e]) => `<tr><td>${esc(n)}</td><td class="r num">${e.qty}</td><td class="r num">${fmt(e.sales)}</td><td class="num">${esc(e.last)}</td></tr>`).join('') + `</tbody></table>` : `<div class="empty">No orders yet.</div>`}</div></div>
+      <div class="card"><div class="card-h"><h3>Orders</h3></div><div class="tbl">${os.length ? `<table><thead><tr><th>Order #</th><th>Date</th><th class="r">Total</th><th>Status</th><th></th></tr></thead><tbody>` + os.map(x => `<tr><td class="num">${esc(x.o.num)}</td><td class="num">${esc(x.o.date)}</td><td class="r num">${fmt(x.c.total)}</td><td><span class="chip ${x.o.paid ? 'good' : 'bad'}">${x.o.paid ? 'Paid' : 'Unpaid'}</span> <span class="chip ${x.o.shipped ? 'good' : 'warn'}">${x.o.shipped ? 'Shipped' : 'Unshipped'}</span></td><td style="white-space:nowrap"><button class="btn sm co-open" data-id="${x.o.id}">Open</button> <button class="btn sm co-slip" data-id="${x.o.id}">🧾</button></td></tr>`).join('') + `</tbody></table>` : `<div class="empty">No orders yet.</div>`}</div></div>
+    </div>`;
+}
+$('clientBody').addEventListener('click', e => { const id = e.target.dataset.id; if (!id) return; const o = S.orders.find(x => x.id === id); if (!o) return; if (e.target.classList.contains('co-open')) { closeClient(); loadOrderIntoForm(o); } if (e.target.classList.contains('co-slip')) { closeClient(); openSlip(o.id); } });
+$('clientNewOrder').onclick = () => { const name = S.clientView; closeClient(); resetOrderForm(); $('oClient').value = name; $('oClient').dispatchEvent(new Event('change')); showTab('new'); window.scrollTo({ top: 0 }); };
+$('clientReorder').onclick = () => { const last = clientOrders(S.clientView)[0]; if (!last) return toast('No previous order'); closeClient(); resetOrderForm(); $('oClient').value = last.client; $('oProvider').value = last.provider || ''; $('oRep').value = last.rep || ''; $('oShipType').value = last.shippingType || ''; $('oShipType').dispatchEvent(new Event('change')); $('oPayment').value = last.payment || 'Square'; formLines = (last.lines || []).map(l => ({ product: l.product, qty: l.qty, unitPrice: null, promo: l.promo || '', lot: '' })); renderLines(); showTab('new'); window.scrollTo({ top: 0 }); };
+$('clientCopyReminder').onclick = () => { const c = S.clients.find(x => x.name === S.clientView) || {}; const ps = purchaseStats(); const open = clientOrders(S.clientView).filter(o => !o.paid).map(o => ({ o, c: calcOrder(o, ps) })); if (!open.length) return toast('Nothing outstanding'); const who = c.contact ? c.contact.split(' ')[0] : S.clientView; const txt = `Hi ${who}, quick note from ${company().name}: ${open.length === 1 ? `order ${open[0].o.num} (${fmt(open[0].c.total)}) is still open` : `${open.length} orders are still open (${open.map(x => x.o.num + ' ' + fmt(x.c.total)).join(', ')}) — total ${fmt(open.reduce((a, x) => a + x.c.total, 0))}`}. Let us know if you need an invoice resent or want to pay by Zelle/ACH. Thank you!`; copyText(txt, $('clientCopyReminder')); };
+
+// ---------- pick list ----------
+function openPick() { document.body.classList.add('pickmode'); renderPick(); window.scrollTo({ top: 0 }); }
+$('pickBtn').onclick = openPick; $('pickBack').onclick = () => document.body.classList.remove('pickmode');
+$('pickPrint').onclick = () => { try { window.print(); } catch (e) {} };
+function renderPick() {
+  const open = S.orders.filter(o => !o.shipped).sort((a, b) => (a.date + a.num).localeCompare(b.date + b.num)); $('pickBadge').hidden = !open.length; $('pickBadge').textContent = open.length;
+  if (!document.body.classList.contains('pickmode')) return;
+  const byProd = {}; for (const o of open) for (const l of o.lines || []) { const e = byProd[l.product] || (byProd[l.product] = { qty: 0, orders: [] }); e.qty += +l.qty || 0; e.orders.push(o.num + ' ×' + l.qty + (l.lot ? ' (lot ' + l.lot + ')' : '')); }
+  const prodRows = Object.entries(byProd).sort((a, b) => a[0].localeCompare(b[0])); const inv = inventoryRows();
+  $('pickBody').innerHTML = `<div class="slip"><div class="brand"><div><h1>Pick list</h1><div class="note" style="color:#5b6b7a">${esc(new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))} · ${open.length} order${open.length === 1 ? '' : 's'} to ship · ${open.reduce((a, o) => a + (o.lines || []).reduce((x, l) => x + (+l.qty || 0), 0), 0)} units</div></div><div style="text-align:right"><div class="k">Packed by</div><div>____________</div></div></div>
+    ${open.length ? `<h3 style="margin:6px 0 8px">1 · Pull from stock</h3><table><thead><tr><th>☐</th><th>Product</th><th class="r">Pull</th><th class="r">On hand</th><th>For orders</th></tr></thead><tbody>` + prodRows.map(([n, e]) => { const r = inv.find(x => x.p.name === n); return `<tr><td>☐</td><td>${esc(n)}</td><td class="r"><b>${e.qty}</b></td><td class="r ${r && r.closing < e.qty ? 'bad' : ''}">${r ? r.closing : '—'}</td><td style="white-space:normal;font-size:.8rem;color:#5b6b7a">${esc(e.orders.join(', '))}</td></tr>`; }).join('') + `</tbody></table>
+    <h3 style="margin:22px 0 8px">2 · Pack by order</h3>` + open.map(o => { const cl = S.clients.find(x => x.name === o.client) || {}; return `<div style="border:1px solid #d3dae1;border-radius:8px;padding:10px 12px;margin-bottom:10px;page-break-inside:avoid"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b style="font-family:var(--mono)">${esc(o.num)}</b> · <b>${esc(o.client)}</b>${o.provider ? ' · ' + esc(o.provider) : ''}<div class="note" style="color:#5b6b7a">${esc(o.shippingType || '')}${cl.notes && /ship to/i.test(cl.notes) ? ' · ' + esc(cl.notes) : ''}${o.notes ? ' · ' + esc(o.notes) : ''}</div></div><div class="note" style="color:#5b6b7a">${o.paid ? 'PAID' : '<b style="color:#b3261e">UNPAID</b>'} · ${esc(o.date)}</div></div><div style="margin-top:6px">${(o.lines || []).map(l => `☐ ${l.qty} × ${esc(l.product)}${l.lot ? ' <span class="note" style="color:#5b6b7a">lot ' + esc(l.lot) + '</span>' : ''}`).join('<br>')}</div><div class="note" style="margin-top:6px;color:#5b6b7a">Tracking: ______________________</div></div>`; }).join('') : `<div class="empty">Nothing to ship. Everything is out the door.</div>`}</div>`;
+}
+
 // ---------- packing slip / invoice ----------
 const CO_DEFAULT = { name: 'Zemo', addr: '8606 Hunters Village Rd #218, Tampa, FL 33647', email: 'jeff@metromedsrx.com', phone: '813-382-8747', ruo: 'FOR RESEARCH USE ONLY. These products are not drugs, cosmetics or dietary supplements and are not intended for human or veterinary use, diagnosis, treatment, cure or prevention of any disease. Purchaser confirms it is a licensed clinic, laboratory or research facility and assumes all responsibility for proper handling and use. Store lyophilized vials at 2–8 °C.', footer: 'Thank you for your business.' };
 const company = () => Object.assign({}, CO_DEFAULT, settings().company || {});
@@ -1039,7 +1091,7 @@ async function remove(col, id) { if (S.db) { try { await S.db.collection(col).do
 function applyLocal(col, id, data) { if (col === 'settings') { S.settings = data; return; } const arr = S[col]; const i = arr.findIndex(x => x.id === id); if (data) { data.id = id; if (i >= 0) arr[i] = data; else arr.push(data); } else if (i >= 0) arr.splice(i, 1); }
 function setReadOnly() { S.canWrite = false; document.querySelectorAll('.btn.primary, #addLine, #addProduct, #addClient').forEach(b => b.disabled = true); $('statusText').textContent = 'View only'; }
 let renderQueued = false;
-function renderAll() { if (renderQueued) return; renderQueued = true; requestAnimationFrame(() => { renderQueued = false; renderDash(); renderOrders(); renderInventory(); renderPurchases(); renderSettings(); renderPriceLog(); renderReceivables(); renderPayouts(); renderClose(); renderRepView(); renderRequests(); renderSlip(); renderLots(); renderAudit(); if (!S.editingId) { const st = settings(); if ($('oRep').options.length <= 1) resetOrderForm(); } renderLines(); }); }
+function renderAll() { if (renderQueued) return; renderQueued = true; requestAnimationFrame(() => { renderQueued = false; renderDash(); renderOrders(); renderInventory(); renderPurchases(); renderSettings(); renderPriceLog(); renderReceivables(); renderPayouts(); renderClose(); renderRepView(); renderRequests(); renderSlip(); renderLots(); renderAudit(); renderClient(); renderPick(); if (!S.editingId) { const st = settings(); if ($('oRep').options.length <= 1) resetOrderForm(); } renderLines(); }); }
 
 function localAdapter() {
   const listeners = {}; const cache = {};

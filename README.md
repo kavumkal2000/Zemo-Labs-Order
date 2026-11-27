@@ -75,6 +75,12 @@ Runs on port 8080 (set `PORT` to change). Make it start on boot with Task Schedu
 - Unshipped orders: paste the tracking number into the row and press Enter → marked shipped, tracking becomes a UPS/USPS/FedEx link.
 - Inventory: **Restock** on any low product pre-fills a purchase for enough units to get back to 2× the reorder point.
 
+## Clinic page & pick list
+
+Click any client name (orders list, Money → sales by client) to open their page: lifetime sales, open balance, last order, usual reorder cadence (with an "overdue for a reorder" flag), what they buy, every order with Open / invoice buttons, plus **New order for this clinic**, **Reorder last** and **Copy balance reminder**.
+
+Orders → **📦 Pick list**: everything unshipped as one printable sheet — pull quantities per product (with on-hand check) and then a per-order pack list with checkboxes and a tracking line.
+
 ## Clinic ordering page
 
 Send clinics **https://<your-site>/order**. No login; they see product names and single-unit list prices only (no costs, no other clients), pick quantities, enter clinic/contact/shipping, and submit. The request lands in the **Requests** tab (owner and staff). Click **Approve → create order** to turn it into a real order (volume tier pricing applied, client auto-created if new, rep pre-selected from the client's default). Nothing touches inventory or revenue until approved. Turn the page off in Catalog & Settings → "Clinic ordering page".
