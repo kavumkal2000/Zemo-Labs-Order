@@ -121,59 +121,82 @@ body.slipmode .top, body.slipmode .panel{display:none!important} body.slipmode #
 </style>
 
 <header class="top"><div class="top-in">
-  <div class="brand" style="align-items:center"><img src="/logo-mark.png" alt="" id="brandMark" style="height:34px;width:auto;display:none"><h1 id="brandName">Zemo Order Desk</h1><span class="sub">Sales · Inventory · Commission</span></div>
+  <div class="brand" style="align-items:center"><img src="/logo-mark.png" alt="" id="brandMark" style="height:34px;width:auto;display:none"><h1 id="brandName">Zemo Order Desk</h1></div>
   <nav class="tabs" role="tablist" id="tabs">
-    <button class="tab" role="tab" data-tab="dash" aria-selected="true">Dashboard</button>
-    <button class="tab" role="tab" data-tab="new">New Order</button>
-    <button class="tab" role="tab" data-tab="orders">Orders</button>
-    <button class="tab" role="tab" data-tab="requests">Requests <span class="chip warn" id="reqBadge" hidden>0</span></button>
+    <button class="tab" role="tab" data-tab="home" aria-selected="true">Home</button>
+    <button class="tab" role="tab" data-tab="orders">Orders <span class="chip warn" id="reqBadge" hidden>0</span></button>
     <button class="tab" role="tab" data-tab="inv">Inventory</button>
-    <button class="tab" role="tab" data-tab="purch">Purchases</button>
-    <button class="tab" role="tab" data-tab="recv">Receivables</button>
-    <button class="tab" role="tab" data-tab="payouts">Rep Payouts</button>
-    <button class="tab" role="tab" data-tab="close">Month Close</button>
-    <button class="tab" role="tab" data-tab="settings">Catalog &amp; Settings</button>
+    <button class="tab" role="tab" data-tab="money">Money</button>
+    <button class="tab" role="tab" data-tab="settings">Settings</button>
   </nav>
   <div class="status" id="status"><span class="dot" id="dot"></span><span id="statusText">Connecting…</span><span id="acct" hidden> · <a id="acctUsers" href="/users" hidden>Users</a> <a href="/logout">Sign out</a></span></div>
 </div></header>
 
 <main>
-<!-- DASHBOARD -->
-<section class="panel active" id="panel-dash">
-  <div class="card-h">
-    <h2>Month overview</h2><span class="note" id="basisNote"></span>
-    <div class="monthpick"><label for="dashMonth" class="sr">Month</label><select id="dashMonth"></select></div>
-  </div>
-  <div class="grid kpis" id="kpis"></div>
+<!-- HOME -->
+<section class="panel active" id="panel-home">
+  <div class="grid kpis" id="homeKpis" style="margin-bottom:14px"></div>
+  <div id="homeAlerts"></div>
   <div class="card" style="margin-top:14px"><div class="card-h"><h3>Today</h3><span class="note" id="todayNote"></span></div><div class="grid kpis" id="todayKpis" style="margin-bottom:10px"></div><div class="tbl" id="activity"></div></div>
-  <div class="grid two" style="margin-top:14px">
-    <div class="card"><div class="card-h"><h3>Commission by rep</h3><span class="note" id="commRule"></span></div><div class="tbl" id="repTable"></div></div>
-    <div class="card"><div class="card-h"><h3>Revenue by day</h3></div><div class="cal" id="cal"></div></div>
-    <div class="card"><div class="card-h"><h3>Sales by client</h3></div><div class="tbl" id="clientTable"></div></div>
-    <div class="card"><div class="card-h"><h3>Reorder list</h3><span class="note">closing ≤ reorder point</span></div><div class="tbl" id="reorderTable"></div></div>
-    <div class="card" style="grid-column:1/-1"><div class="card-h"><h3>Product profitability</h3><span class="note">products sold this month</span></div><div class="tbl" id="prodTable"></div></div>
-  </div>
+
 </section>
 
-<!-- NEW / EDIT ORDER -->
-<section class="panel" id="panel-new">
-  <div class="card-h"><h2 id="orderFormTitle">New order</h2><span class="note" id="orderNumPreview"></span></div>
-  <div class="grid two">
+<!-- ORDERS (list + new/edit form + requests + receivables) -->
+<section class="panel" id="panel-orders">
+  <div id="ordersListWrap">
+    <div id="reqWrap" hidden class="card" style="margin-bottom:14px;border-left:4px solid var(--warn)"><div class="card-h"><h3>Online requests waiting</h3><span class="note">Approve to turn into an order; nothing touches inventory until then.</span></div>
+      
+    <div id="reqList"></div>
+  <details style="margin-top:8px"><summary class="note" style="cursor:pointer">Handled requests</summary><div class="tbl" id="reqDone" style="margin-top:8px"></div></details>
+
+    </div>
+    <div class="card-h">
+    <h2>Orders</h2><button class="btn primary" id="newOrderBtn">+ New order</button>
+    <div class="row">
+      <select id="ordersMonth" style="width:auto"></select>
+      <select id="ordersFilter" style="width:auto"><option value="all">All</option><option value="unpaid">Unpaid</option><option value="unshipped">Unshipped</option></select>
+      <input id="ordersSearch" placeholder="Search client / product / order #" style="width:240px">
+    </div>
+  </div>
+
+      <details style="margin-bottom:10px"><summary class="note" style="cursor:pointer;font-weight:600">Export / Square import</summary><div class="row" style="margin-top:8px"><button class="btn" id="exportOrders">Export CSV</button><label class="btn" style="margin:0;display:inline-block;cursor:pointer" title="Upload Square's Transactions CSV to mark orders paid">Import Square CSV <input type="file" id="sqFile" accept=".csv,text/csv" hidden></label></div></details>
+
+    
+    <div class="grid kpis" id="ordersKpis" style="margin-bottom:14px"></div>
+  <div id="sqPanel" hidden class="card" style="margin-bottom:14px"></div>
+  <div class="card"><div class="tbl" id="ordersTable"></div></div>
+
+    <details class="card" style="margin-top:14px" id="recvFold"><summary style="cursor:pointer;font-weight:600">Unpaid invoices &amp; reminders <span class="chip bad" id="recvBadge" hidden>0</span></summary>
+      <div class="row" style="margin:10px 0"><div class="row"><label for="chaseDays" style="margin:0">Flag unpaid after</label><input type="number" id="chaseDays" min="0" step="1" style="width:70px" class="edit"><span class="note">days</span></div></div>
+      
+    <div class="grid kpis" id="recvKpis" style="margin-bottom:14px"></div>
+  <div class="card"><div class="tbl" id="recvTable"></div><p class="note" style="margin-top:8px">"Copy reminder" puts a ready-to-send text on your clipboard. Contact details come from the Client directory; add them there and they appear here.</p></div>
+  <div class="card" style="margin-top:14px"><div class="card-h"><h3>All open invoices</h3></div><div class="tbl" id="recvAllTable"></div></div>
+
+    </details>
+  </div>
+  <div id="panel-new" hidden>
+    <div class="card-h"><button class="btn" id="backToOrders">← Orders</button><h2 id="orderFormTitle" style="margin-left:6px">New order</h2><span class="note" id="orderNumPreview"></span></div>
+    
+    <div class="grid two">
     <div class="card">
       <div class="form-grid">
         <div class="field"><label for="oDate">Date</label><input type="date" id="oDate" class="edit"></div>
         <div class="field"><label for="oClient">Clinic / client</label><input id="oClient" class="edit" list="clientList" placeholder="Start typing…"><datalist id="clientList"></datalist></div>
-        <div class="field"><label for="oProvider">Patient or provider</label><input id="oProvider" class="edit" placeholder="Provider: …"></div>
         <div class="field"><label for="oRep">Sales rep</label><select id="oRep" class="edit"></select></div>
         <div class="field"><label for="oShipType">Shipping type</label><select id="oShipType" class="edit"></select></div>
+        <div class="field"><label for="oPayment">Payment method</label><select id="oPayment" class="edit"></select></div>
+
+      </div>
+      <details id="moreOpts" style="margin-top:10px"><summary class="note" style="cursor:pointer;font-weight:600">More options — provider, shipping charge/cost, discount, tracking, date paid</summary><div class="form-grid" style="margin-top:8px">        <div class="field"><label for="oProvider">Patient or provider</label><input id="oProvider" class="edit" placeholder="Provider: …"></div>
         <div class="field"><label for="oShipCharge">Shipping charged ($)</label><input type="number" step="0.01" id="oShipCharge" class="edit"></div>
         <div class="field"><label for="oShipCost">Actual carrier cost ($)</label><input type="number" step="0.01" id="oShipCost" class="edit" placeholder="blank = table estimate"></div>
         <div class="field"><label for="oDiscAmt">Order discount ($)</label><input type="number" step="0.01" min="0" id="oDiscAmt" class="edit" placeholder="0.00"></div>
         <div class="field"><label for="oDiscPct">Order discount (%)</label><input type="number" step="0.5" min="0" max="100" id="oDiscPct" class="edit" placeholder="0"></div>
-        <div class="field"><label for="oPayment">Payment method</label><select id="oPayment" class="edit"></select></div>
         <div class="field"><label for="oTracking">Tracking #</label><input id="oTracking" class="edit"></div>
         <div class="field"><label for="oDatePaid">Date paid</label><input type="date" id="oDatePaid" class="edit"></div>
-      </div>
+
+      </div></details>
       <div class="row" style="margin-top:12px">
         <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="oShipped"> Shipped</label>
         <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="oPaid"> Paid</label>
@@ -195,32 +218,10 @@ body.slipmode .top, body.slipmode .panel{display:none!important} body.slipmode #
   <div class="card" style="margin-top:14px">
     <div class="card-h"><h3>Products on this order</h3><button class="btn sm" id="addLine">+ Add line</button></div>
     <div class="tbl lines"><table><thead><tr><th>Product</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Promo % off</th><th class="r">Line total</th><th class="r">Unit cost</th><th>Lot #</th><th></th></tr></thead><tbody id="lineRows"></tbody></table></div>
-    <p class="note">Commission shown here is the base rate; any monthly tier bonus appears on the Dashboard once the threshold is hit. Unit price auto-fills from the tier for that quantity (1–9 / 10–19 / 20–49 / 50–99 / 100+). Type over it if you charged something different.</p>
+    <p class="note">Unit price fills from the volume tier for the quantity; type over it if you charged something different.</p>
   </div>
-</section>
 
-<!-- ORDERS -->
-<section class="panel" id="panel-orders">
-  <div class="card-h">
-    <h2>Orders</h2>
-    <div class="row">
-      <select id="ordersMonth" style="width:auto"></select>
-      <select id="ordersFilter" style="width:auto"><option value="all">All</option><option value="unpaid">Unpaid</option><option value="unshipped">Unshipped</option></select>
-      <input id="ordersSearch" placeholder="Search client / product / order #" style="width:240px">
-      <button class="btn" id="exportOrders">Export CSV</button>
-      <label class="btn" style="margin:0;display:inline-block;cursor:pointer" title="Upload Square's Transactions CSV to mark orders paid">Import Square CSV <input type="file" id="sqFile" accept=".csv,text/csv" hidden></label>
-    </div>
   </div>
-  <div class="grid kpis" id="ordersKpis" style="margin-bottom:14px"></div>
-  <div id="sqPanel" hidden class="card" style="margin-bottom:14px"></div>
-  <div class="card"><div class="tbl" id="ordersTable"></div></div>
-</section>
-
-<!-- ORDER REQUESTS (from the public clinic page) -->
-<section class="panel" id="panel-requests">
-  <div class="card-h"><h2>Order requests</h2><span class="note">Submitted by clinics on the public ordering page. Approve to turn into a real order; nothing touches inventory until then.</span></div>
-  <div id="reqList"></div>
-  <div class="card" style="margin-top:14px"><div class="card-h"><h3>Handled</h3></div><div class="tbl" id="reqDone"></div></div>
 </section>
 
 <!-- PACKING SLIP / INVOICE -->
@@ -229,18 +230,16 @@ body.slipmode .top, body.slipmode .panel{display:none!important} body.slipmode #
   <div id="slipBody"></div>
 </section>
 
-<!-- INVENTORY -->
+<!-- INVENTORY (stock + purchases + lots) -->
 <section class="panel" id="panel-inv">
-  <div class="card-h"><h2>Inventory</h2><span class="note">Closing = Opening count − Sold (all orders) + Restocked (Purchases). Click an opening count to correct it.</span></div>
-  <div class="grid kpis" id="invKpis" style="margin-bottom:14px"></div>
+  <div class="card-h"><h2>Inventory</h2><div class="row"><input id="invSearch" placeholder="Search product…" style="width:200px"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="invOnlyIssues"> Only needs attention</label><span class="note">On hand = opening − sold + restocked. Type an opening count to correct it.</span></div></div>
+  
+    <div class="grid kpis" id="invKpis" style="margin-bottom:14px"></div>
   <div class="card"><div class="tbl" id="invTable"></div></div>
   <div class="card" style="margin-top:14px"><div class="card-h"><h3>Lots &amp; COAs</h3><span class="note">Lots come from Purchases (Lot # on a Product restock). Shipments against a lot are the Lot # typed on order lines.</span></div><div class="tbl" id="lotTable"></div></div>
-</section>
 
-<!-- PURCHASES -->
-<section class="panel" id="panel-purch">
-  <div class="card-h"><h2>Purchases &amp; restock log</h2></div>
-  <div class="card">
+  
+  <details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">+ Log a restock or purchase</summary>  <div style="margin-top:10px">
     <div class="form-grid">
       <div class="field"><label for="pDate">Date</label><input type="date" id="pDate" class="edit"></div>
       <div class="field"><label for="pCat">Category</label><select id="pCat" class="edit"><option>Product</option><option>Supplies</option><option>Shipping</option><option>Other</option></select></div>
@@ -255,35 +254,42 @@ body.slipmode .top, body.slipmode .panel{display:none!important} body.slipmode #
     </div>
     <div class="row" style="margin-top:12px"><button class="btn primary" id="savePurchase">Log purchase</button><span class="note">Product rows restock inventory and update that product's weighted-average unit cost. Supplies rows feed packaging cost per shipment.</span></div>
   </div>
+</details>
   <div class="card" style="margin-top:14px"><div class="tbl" id="purchTable"></div></div>
+
 </section>
 
-<!-- RECEIVABLES -->
-<section class="panel" id="panel-recv">
-  <div class="card-h"><h2>Receivables chase list</h2>
-    <div class="row"><label for="chaseDays" style="margin:0">Flag unpaid after</label><input type="number" id="chaseDays" min="0" step="1" style="width:70px" class="edit"><span class="note">days</span></div></div>
-  <div class="grid kpis" id="recvKpis" style="margin-bottom:14px"></div>
-  <div class="card"><div class="tbl" id="recvTable"></div><p class="note" style="margin-top:8px">"Copy reminder" puts a ready-to-send text on your clipboard. Contact details come from the Client directory; add them there and they appear here.</p></div>
-  <div class="card" style="margin-top:14px"><div class="card-h"><h3>All open invoices</h3></div><div class="tbl" id="recvAllTable"></div></div>
-</section>
+<!-- MONEY (payouts, month close, reports) -->
+<section class="panel" id="panel-money">
+  <div class="card-h"><h2>Month overview</h2><span class="note" id="basisNote"></span><div class="monthpick"><label for="dashMonth" class="sr">Month</label><select id="dashMonth"></select></div></div>
+  
+    <div class="grid kpis" id="kpis"></div>
+    <details style="margin-top:8px"><summary class="note" style="cursor:pointer;font-weight:600">More numbers</summary><div class="grid kpis" id="kpisMore" style="margin-top:8px"></div></details>
+    <div class="grid two" style="margin-top:14px">
+    <div class="card"><div class="card-h"><h3>Commission by rep</h3><span class="note" id="commRule"></span></div><div class="tbl" id="repTable"></div></div>
+    <div class="card"><div class="card-h"><h3>Revenue by day</h3></div><div class="cal" id="cal"></div></div>
+    <div class="card"><div class="card-h"><h3>Sales by client</h3></div><div class="tbl" id="clientTable"></div></div>
+    <div hidden><div id="reorderTable"></div></div>
+    <div class="card" style="grid-column:1/-1"><div class="card-h"><h3>Product profitability</h3><span class="note">products sold this month</span></div><div class="tbl" id="prodTable"></div></div>
+  </div>
 
-<!-- WEEKLY REP PAYOUTS -->
-<section class="panel" id="panel-payouts">
-  <div class="card-h"><h2>Rep payouts — weekly</h2><div class="row"><select id="payWeek" style="width:auto"></select><span class="note">Paid every Monday for the prior Mon–Sun, on the date the client paid.</span></div></div>
-  <div class="grid kpis" id="payKpis" style="margin-bottom:14px"></div>
+  <div class="card" style="margin-top:14px"><div class="card-h"><h3>Rep payouts — weekly</h3><div class="row"><select id="payWeek" style="width:auto"></select><span class="note">Paid every Monday for the prior Mon–Sun, on the date the client paid.</span></div></div>
+    
+    <div class="grid kpis" id="payKpis" style="margin-bottom:14px"></div>
   <div id="payBody" class="report"></div>
   <div class="card" style="margin-top:14px"><div class="card-h"><h3>Payout history</h3></div><div class="tbl" id="payHistory"></div></div>
-</section>
 
-<!-- MONTH CLOSE -->
-<section class="panel" id="panel-close">
-  <div class="card-h"><h2>Month close</h2>
-    <div class="row"><select id="closeMonth" style="width:auto"></select><button class="btn" id="exportClose">Export close report (CSV)</button><button class="btn primary" id="lockMonth">Lock month</button></div></div>
-  <div id="closeBanner"></div>
+  </div>
+  <details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Month close &amp; reports</summary>
+    <div class="row" style="margin:10px 0"><div class="row"><select id="closeMonth" style="width:auto"></select><button class="btn" id="exportClose">Export close report (CSV)</button><button class="btn primary" id="lockMonth">Lock month</button></div></div>
+    
+    <div id="closeBanner"></div>
   <div class="report" id="closeReport"></div>
+
+  </details>
 </section>
 
-<!-- REP VIEW (opens when the link ends in #rep-<name>) -->
+<!-- REP VIEW -->
 <section class="panel" id="panel-repview">
   <div class="card-h"><h2 id="repviewTitle">Rep statement</h2><div class="row"><select id="repviewMonth" style="width:auto"></select><button class="btn" id="repviewExport">Export CSV</button></div></div>
   <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>This week's payout</h3><select id="repviewWeek" style="width:auto"></select></div><div id="repviewWeekBody"></div></div>
@@ -464,12 +470,17 @@ function inventoryRows() {
 
 // ---------- tabs ----------
 $('tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (!b) return; showTab(b.dataset.tab); });
+const TAB_ALIAS = { dash: 'home', new: 'orders', requests: 'orders', purch: 'inv', recv: 'orders', payouts: 'money', close: 'money' };
 function showTab(name) {
+  const openForm = name === 'new'; name = TAB_ALIAS[name] || name;
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === name));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
   try { localStorage.setItem('zemo.tab', name); } catch (e) {}
-  if (name === 'new' && !S.editingId && !$('oDate').value) resetOrderForm();
+  if (name === 'orders') { $('panel-new').hidden = !openForm; $('ordersListWrap').hidden = openForm; if (openForm && !S.editingId && !$('oDate').value) resetOrderForm(); }
 }
+$('homeAlerts').addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); showTab(a.dataset.go); } });
+$('newOrderBtn').onclick = () => { resetOrderForm(); showTab('new'); window.scrollTo({ top: 0 }); };
+$('backToOrders').onclick = () => { showTab('orders'); };
 
 // ---------- order form ----------
 let formLines = [];
@@ -522,12 +533,12 @@ function formOrder() {
 function renderOrderTotals() {
   const o = formOrder(); const c = calcOrder(o, purchaseStats()); const st = settings();
   $('orderNumPreview').textContent = 'Order # ' + (o.num || '');
-  $('orderTotals').innerHTML = [
-    ['Product sales', fmt(c.productSales)], ['Order discount', c.discount ? fmt(-c.discount) : '—'], ['Shipping charged', fmt(c.shipCharge)], ['Card processing fee' + (o.payment === 'Square' ? (c.feeWaived ? ' (not charged)' : ` (${pct(st.squareFeePct)}, charged to client)`) : ' (card payments only)'), fmt(c.square)], ['<b>Order total — what the clinic pays</b>', `<b class="big">${fmt(c.total)}</b>`],
-    ['Less Square processing', fmt(-c.squareCost)], ['Net received', fmt(c.net)],
-    ['Product cost (COGS)', fmt(c.cogs)], ['Shipping cost', fmt(c.shipCost)], ['Packaging', fmt(c.packaging)],
-    [`Commission${o.rep ? ' — ' + esc(o.rep) : ''}`, fmt(c.commission)], ['<b>Order profit</b>', `<b class="${c.profit < 0 ? 'bad' : ''}">${fmt(c.profit)}</b>`]
-  ].map(([k, v]) => `<div class="k">${k}</div><div class="num" style="text-align:right">${v}</div>`).join('');
+  const row = ([k, v]) => `<div class="k">${k}</div><div class="num" style="text-align:right">${v}</div>`;
+  const main = [['Products', fmt(c.productSales)]]; if (c.discount) main.push(['Discount', fmt(-c.discount)]); main.push(['Shipping', fmt(c.shipCharge)]);
+  if (o.payment === 'Square') main.push(['Card fee' + (c.feeWaived ? ' (not charged)' : ` (${pct(st.squareFeePct)})`), fmt(c.square)]);
+  main.push(['<b>Total — clinic pays</b>', `<b class="big">${fmt(c.total)}</b>`]);
+  const detail = [['Square takes', fmt(-c.squareCost)], ['Product cost', fmt(-c.cogs)], ['Shipping cost', fmt(-c.shipCost)]]; if (c.packaging) detail.push(['Packaging', fmt(-c.packaging)]); if (c.commission) detail.push([`Commission${o.rep ? ' — ' + esc(o.rep) : ''}`, fmt(-c.commission)]);
+  $('orderTotals').innerHTML = main.map(row).join('') + `<details style="grid-column:1/-1;margin-top:6px"><summary class="note" style="cursor:pointer">Profit on this order: <b class="${c.profit < 0 ? 'bad' : ''}">${fmt(c.profit)}</b></summary><div class="totals" style="margin-top:6px">${detail.map(row).join('')}</div></details>`;
 }
 ['oDate','oClient','oProvider','oRep','oShipType','oShipCharge','oShipCost','oPayment','oTracking','oDatePaid','oShipped','oPaid','oFeeWaived','oDiscAmt','oDiscPct','oNotes'].forEach(id => $(id).addEventListener('input', renderOrderTotals));
 $('oShipType').addEventListener('change', () => { const row = settings().shipping.find(s => s.name === $('oShipType').value); $('oShipCharge').value = row ? row.charge : ''; renderOrderTotals(); });
@@ -642,8 +653,10 @@ function renderInventory() {
   const val = rows.reduce((a, r) => a + (r.closing > 0 ? r.value : 0), 0); const reorder = rows.filter(r => r.status === 'REORDER').length; const check = rows.filter(r => r.status === 'CHECK').length; const missing = rows.filter(r => r.opening == null).length;
   $('invKpis').innerHTML = kpi('Products', rows.length) + kpi('Stock value', fmt(val)) + kpi('Need reorder', reorder, reorder ? 'bad' : 'good') + kpi('Negative (check)', check, check ? 'bad' : '') + kpi('No opening count', missing, missing ? 'bad' : 'good');
   if (!rows.length) { $('invTable').innerHTML = `<div class="empty">No products yet. Add them under Catalog &amp; Settings.</div>`; return; }
+  const q = ($('invSearch').value || '').toLowerCase(); const only = $('invOnlyIssues').checked; const shown = rows.filter(r => (!q || r.p.name.toLowerCase().includes(q)) && (!only || r.status !== 'OK' || r.opening == null));
+  if (!shown.length) { $('invTable').innerHTML = `<div class="empty">No products match.</div>`; return; }
   $('invTable').innerHTML = `<table><thead><tr><th>Product</th><th class="r">Opening count</th><th class="r">Sold</th><th class="r">Restocked</th><th class="r">Closing</th><th class="r">Unit cost</th><th class="r">Stock value</th><th class="r">Reorder pt</th><th>Status</th></tr></thead><tbody>` +
-    rows.map(r => `<tr><td>${esc(r.p.name)}</td><td class="r"><input class="edit num inv-open" data-id="${r.p.id}" type="number" step="1" value="${r.opening ?? ''}" placeholder="count" style="width:90px;text-align:right" aria-label="Opening count"></td>
+    shown.map(r => `<tr><td>${esc(r.p.name)}</td><td class="r"><input class="edit num inv-open" data-id="${r.p.id}" type="number" step="1" value="${r.opening ?? ''}" placeholder="count" style="width:90px;text-align:right" aria-label="Opening count"></td>
       <td class="r num">${r.sold}</td><td class="r num">${r.restocked}</td><td class="r num"><b>${r.closing}</b></td><td class="r num">${fmt(r.uc)}</td><td class="r num">${fmt(r.closing > 0 ? r.value : 0)}</td><td class="r num">${r.p.reorderPt ?? ''}</td>
       <td><span class="chip ${r.status === 'OK' ? 'good' : r.status === 'REORDER' ? 'warn' : 'bad'}">${r.status}</span></td></tr>`).join('') + `</tbody></table>`;
 }
@@ -654,6 +667,7 @@ function renderLots() {
   $('lotTable').innerHTML = `<table><thead><tr><th>Product</th><th>Lot #</th><th>Received</th><th class="r">Qty in</th><th class="r">Shipped</th><th class="r">On hand</th><th>COA</th><th>Shipped on orders</th></tr></thead><tbody>` +
     rows.map(r => `<tr><td>${esc(r.product)}</td><td class="num">${esc(r.lot)}</td><td class="num">${esc(r.date || '')}</td><td class="r num">${r.received}</td><td class="r num">${r.shipped}</td><td class="r num ${r.onHand < 0 ? 'bad' : ''}"><b>${r.onHand}</b></td><td>${r.coa ? (/^https?:\/\//.test(r.coa) ? `<a href="${esc(r.coa)}" target="_blank" rel="noopener">COA</a>` : esc(r.coa)) : '<span class="note">—</span>'}</td><td style="white-space:normal;font-size:.85rem">${shipments(r) || ''}</td></tr>`).join('') + `</tbody></table>`;
 }
+$('invSearch').addEventListener('input', renderInventory); $('invOnlyIssues').addEventListener('change', renderInventory);
 $('invTable').addEventListener('change', async e => { if (!e.target.classList.contains('inv-open')) return; const p = S.products.find(x => x.id === e.target.dataset.id); if (!p) return; await write('products', p.id, Object.assign({}, p, { opening: e.target.value === '' ? null : +e.target.value })); toast('Opening count saved'); });
 
 // ---------- purchases ----------
@@ -690,6 +704,12 @@ function renderActivity() {
   const todays = S.orders.filter(o => o.date === t); const paidT = S.orders.filter(o => o.paid && o.datePaid === t); const pend = S.requests.filter(r => r.status === 'pending').length;
   $('todayKpis').innerHTML = kpi('Orders today', todays.length) + kpi('Booked today', fmt(todays.reduce((a, o) => a + calcOrder(o, ps).total, 0))) + kpi('Collected today', fmt(paidT.reduce((a, o) => a + calcOrder(o, ps).total, 0)), paidT.length ? 'good' : '') + kpi('Requests waiting', pend, pend ? 'bad' : 'good') + kpi('Unshipped', S.orders.filter(o => !o.shipped).length);
   $('todayNote').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  { const m = ym(t); const mo = S.orders.filter(o => ym(recDate(o)) === m).map(o => calcOrder(o, ps)); const rev = mo.reduce((a, c) => a + c.total, 0); const prof = mo.reduce((a, c) => a + c.profit, 0) - Object.values(repMonthSummary(m, ps)).reduce((a, r) => a + r.bonus, 0);
+    const unpaid = S.orders.filter(o => !o.paid).reduce((a, o) => a + calcOrder(o, ps).total, 0); const inv = inventoryRows(); const low = inv.filter(r => r.status !== 'OK').length;
+    $('homeKpis').innerHTML = kpi(monthLabel(m).split(' ')[0] + ' revenue', fmt(rev)) + kpi(monthLabel(m).split(' ')[0] + ' profit', fmt(prof), prof < 0 ? 'bad' : 'good') + kpi('Unpaid invoices', fmt(unpaid), unpaid ? 'bad' : 'good') + kpi('Products to reorder', low, low ? 'bad' : 'good');
+    const al = []; if (pend) al.push(`<a href="#" data-go="orders" class="chip warn">${pend} online request${pend > 1 ? 's' : ''} waiting → Orders</a>`); const overdue = openInvoices().filter(r => r.days >= (+settings().chaseDays || 0)); if (overdue.length) al.push(`<a href="#" data-go="orders" class="chip bad">${overdue.length} invoice${overdue.length > 1 ? 's' : ''} overdue → Orders</a>`); if (low) al.push(`<a href="#" data-go="inv" class="chip warn">${low} product${low > 1 ? 's' : ''} at/below reorder point → Inventory</a>`);
+    const wk = weekStart(addDays(t, -7)); const due = Object.entries(repWeekSummary(wk, ps)).filter(([n, r]) => r.total > 0 && !S.payouts.find(p => p.id === payoutId(wk, n) && p.paid)); if (due.length) al.push(`<a href="#" data-go="money" class="chip warn">Rep payout due: ${due.map(([n, r]) => n + ' ' + fmt(r.total)).join(', ')} → Money</a>`);
+    $('homeAlerts').innerHTML = al.length ? `<div class="row" style="margin-bottom:14px">${al.join('')}</div>` : ''; }
   items.sort((a, b) => (b.at || '').localeCompare(a.at || ''));
   $('activity').innerHTML = items.length ? `<table><tbody>` + items.slice(0, 30).map(i => `<tr><td class="num" style="width:70px">${esc((i.at || '').slice(11, 16))}</td><td style="width:90px"><span class="chip ${i.cls}">${i.label}</span></td><td style="white-space:normal">${esc(i.text)}</td></tr>`).join('') + `</tbody></table>` : `<div class="empty">Nothing yet today.</div>`;
 }
@@ -702,8 +722,9 @@ function renderDash() {
   t.unpaid = openAll.reduce((a, o) => a + calcOrder(o, ps).total, 0); t.unshipped = booked.filter(o => !o.shipped).length;
   const spend = S.purchases.filter(p => ym(p.date) === S.dashMonth).reduce((a, p) => a + (+p.total || 0), 0);
   const repsM = repMonthSummary(S.dashMonth, ps); const bonusTotal = Object.values(repsM).reduce((a, r) => a + r.bonus, 0); t.comm += bonusTotal; t.profit -= bonusTotal;
-  $('kpis').innerHTML = kpi('Revenue', fmt(t.rev)) + kpi('Product sales (net of discounts)', fmt(t.prod)) + kpi('Shipping charged', fmt(t.ship)) + kpi('COGS', fmt(t.cogs)) + kpi('Ship + packaging', fmt(t.shipc + t.pack)) + kpi('Card fees billed / paid', `${fmt(t.sqBilled)} <span class="note">/ ${fmt(t.sq)}</span>`) + kpi('Commission', fmt(t.comm)) + kpi('Net profit', fmt(t.profit), t.profit < 0 ? 'bad' : 'good') + kpi('Net margin', pct(t.rev ? t.profit / t.rev : null)) + kpi(st.revenueBasis === 'order' ? 'Orders' : 'Orders paid', orders.length) + kpi('Avg order', fmt(orders.length ? t.rev / orders.length : null)) + kpi('Orders booked', booked.length) + kpi('Unpaid (all open)', fmt(t.unpaid), t.unpaid ? 'bad' : '') + kpi('Unshipped (booked)', t.unshipped, t.unshipped ? 'bad' : '') + kpi('Cash on purchases', fmt(spend));
-  $('basisNote').textContent = st.revenueBasis === 'order' ? 'Counted on order date' : 'Counted on the date the client paid (cash basis). Unpaid orders are in Receivables.';
+  $('kpis').innerHTML = kpi('Revenue', fmt(t.rev)) + kpi('Product cost', fmt(t.cogs)) + kpi('Shipping + fees', fmt(t.shipc + t.pack + t.sq)) + kpi('Commission', fmt(t.comm)) + kpi('Net profit', fmt(t.profit), t.profit < 0 ? 'bad' : 'good') + kpi('Margin', pct(t.rev ? t.profit / t.rev : null)) + kpi(st.revenueBasis === 'order' ? 'Orders' : 'Orders paid', orders.length);
+  $('kpisMore').innerHTML = kpi('Product sales (net of discounts)', fmt(t.prod)) + kpi('Shipping charged', fmt(t.ship)) + kpi('Shipping cost', fmt(t.shipc)) + kpi('Packaging', fmt(t.pack)) + kpi('Card fees billed / paid', `${fmt(t.sqBilled)} <span class="note">/ ${fmt(t.sq)}</span>`) + kpi('Avg order', fmt(orders.length ? t.rev / orders.length : null)) + kpi('Orders booked', booked.length) + kpi('Unpaid (all open)', fmt(t.unpaid), t.unpaid ? 'bad' : '') + kpi('Unshipped (booked)', t.unshipped, t.unshipped ? 'bad' : '') + kpi('Cash on purchases', fmt(spend));
+  $('basisNote').textContent = st.revenueBasis === 'order' ? 'Counted on order date' : 'Counted on the date the client paid. Unpaid orders are under Orders → Unpaid invoices.';
   $('commRule').textContent = `Base rate × (sales${st.deductSquareFromCommission ? ' − Square fee' : ''}); bonus rate applies to the whole month once the threshold is hit`;
   const repRows = Object.entries(repsM);
   $('repTable').innerHTML = repRows.length ? `<table><thead><tr><th>Rep</th><th class="r">Orders</th><th class="r">Sales</th><th class="r">Square fees</th><th class="r">Rate</th><th class="r">Base commission</th><th class="r">Tier bonus</th><th class="r">Total due</th></tr></thead><tbody>` + repRows.map(([n, r]) => `<tr><td>${esc(n)}</td><td class="r num">${r.n}</td><td class="r num">${fmt(r.sales)}</td><td class="r num">${fmt(r.sq)}</td><td class="r num">${pct(r.rate)}${r.threshold ? `<br><span class="note">${pct(r.bonusRate)} at ${fmt(r.threshold)}</span>` : ''}</td><td class="r num">${fmt(r.base)}</td><td class="r num">${r.threshold ? (r.bonusHit ? `<span class="chip good">HIT</span> ${fmt(r.bonus)}` : `<span class="note">${fmt(r.threshold - r.sales)} to go</span>`) : '—'}</td><td class="r num"><b>${fmt(r.total)}</b></td></tr>`).join('') + `</tbody></table>` : `<div class="empty">No rep sales this month.</div>`;
@@ -804,6 +825,7 @@ function renderReceivables() {
   const st = settings(); if (document.activeElement !== $('chaseDays')) $('chaseDays').value = st.chaseDays;
   const all = openInvoices(); const due = all.filter(r => r.days >= (+st.chaseDays || 0));
   const sum = a => a.reduce((x, r) => x + r.c.total, 0);
+  $('recvBadge').hidden = !due.length; $('recvBadge').textContent = due.length;
   $('recvKpis').innerHTML = kpi('Open invoices', all.length) + kpi('Open $', fmt(sum(all)), all.length ? 'bad' : 'good') + kpi(`Over ${st.chaseDays} days`, due.length, due.length ? 'bad' : 'good') + kpi('Overdue $', fmt(sum(due)), due.length ? 'bad' : '') + kpi('Oldest', all.length ? all[0].days + 'd' : '—');
   const row = r => `<tr data-id="${r.o.id}"><td class="num">${esc(r.o.num)}</td><td class="num">${esc(r.o.date)}</td><td class="r num"><b>${r.days}d</b></td><td>${esc(r.o.client)}</td><td>${esc(r.cl.contact || '')}</td><td class="num">${esc(r.cl.phone || '')}</td><td>${esc(r.cl.email || '')}</td><td class="r num">${fmt(r.c.total)}</td><td>${esc(r.o.rep || '')}</td><td><button class="btn sm copybtn rem">Copy reminder</button> <button class="btn sm markpaid">Mark paid</button></td></tr>`;
   const head = `<table><thead><tr><th>Order #</th><th>Date</th><th class="r">Days</th><th>Client</th><th>Contact</th><th>Phone</th><th>Email</th><th class="r">Amount</th><th>Rep</th><th></th></tr></thead><tbody>`;
@@ -970,7 +992,7 @@ let reqReject = null;
 function reqCalc(r) { const o = { lines: r.lines.map(l => ({ product: l.product, qty: l.qty, unitPrice: tierPrice(productByName(l.product), l.qty) ?? 0, promo: 0 })), shippingType: r.shippingType, payment: r.payment }; return calcOrder(o, purchaseStats()); }
 function renderRequests() {
   const pend = S.requests.filter(r => r.status === 'pending').sort((a, b) => (a.submittedAt || '').localeCompare(b.submittedAt || ''));
-  $('reqBadge').hidden = !pend.length; $('reqBadge').textContent = pend.length;
+  $('reqBadge').hidden = !pend.length; $('reqBadge').textContent = pend.length; $('reqWrap').hidden = !pend.length;
   $('reqList').innerHTML = pend.length ? pend.map(r => { const c = reqCalc(r); const known = S.clients.find(x => x.name.toLowerCase() === r.clinic.toLowerCase());
     return `<div class="card req" data-id="${r.id}" style="margin-bottom:12px"><div class="card-h"><div><h3>${esc(r.clinic)} ${known ? '<span class="chip neutral">existing client</span>' : '<span class="chip warn">new client</span>'}</h3><div class="note">${esc(r.contact)} · ${esc(r.email)} ${r.phone ? '· ' + esc(r.phone) : ''} · submitted ${esc((r.submittedAt || '').slice(0, 16).replace('T', ' '))}</div>${r.address ? `<div class="note">Ship to: ${esc(r.address)}</div>` : ''}${r.notes ? `<div class="note">Notes: ${esc(r.notes)}</div>` : ''}</div>
       <div class="row"><label style="margin:0;display:flex;gap:6px;align-items:center">Rep <select class="req-rep" style="width:auto">${['', ...settings().reps.map(x => x.name)].map(n => `<option value="${esc(n)}"${(known && known.defaultRep === n) ? ' selected' : ''}>${n || 'none'}</option>`).join('')}</select></label>
@@ -1022,7 +1044,7 @@ const localDownloads = { save: async ({ filename, data }) => { const a = documen
 async function boot() {
   const hm = (location.hash || '').match(/^#rep-([a-z0-9-]+)$/); if (hm) { S.repView = hm[1]; document.body.classList.add('repmode'); }
   resetOrderForm(); renderAll();
-  try { const t = localStorage.getItem('zemo.tab'); if (t && !S.repView) showTab(t); } catch (e) {}
+  try { const t = localStorage.getItem('zemo.tab'); if (t && !S.repView) showTab(TAB_ALIAS[t] || t); } catch (e) {}
   let db = null, user = null; const claude = window.claude; let meLocal = null;
   if (claude && claude.use) { const r = await Promise.all([claude.use('db'), claude.use('user'), claude.use('downloads')]); db = r[0]; user = r[1]; S.downloads = r[2]; if (!db) { $('statusText').textContent = 'Sign in to load shared data'; return; } }
   else { try { const r = await fetch('/api/me'); if (r.status === 401) { location.href = '/login'; return; } if (!r.ok) throw 0; meLocal = await r.json(); db = localAdapter(); S.downloads = localDownloads; } catch (e) { $('statusText').textContent = 'Offline demo: nothing is saved'; return; } }

@@ -3,6 +3,10 @@
 A single Node.js app: `server.js` (logins, roles, data API) + `index.html` (the Order Desk you've been using).
 Data lives in `data.json` on a persistent disk, with daily backups in `backups/`. No database to run, no npm packages.
 
+## Layout
+
+Five tabs. **Home**: this month's revenue/profit, unpaid, reorder count, alerts, today's activity. **Orders**: order list, + New order, online requests (appear when waiting), unpaid invoices & reminders, export/Square import. **Inventory**: stock, lots & COAs, log a restock/purchase. **Money**: month overview, commission by rep, weekly payouts, month close & reports. **Settings**: fees, company info, reps, shipping, catalog, clients, backup, audit.
+
 ## What you get
 
 - **Logins.** First visit creates the Owner account. Owner adds users at `/users`.
