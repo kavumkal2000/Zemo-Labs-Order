@@ -67,6 +67,14 @@ Runs on port 8080 (set `PORT` to change). Make it start on boot with Task Schedu
 - **Updates:** when Claude gives you a new `index.html` / `server.js`, replace the files and redeploy (Render redeploys automatically on git push). Data is untouched.
 - **Password reset:** owner can remove and re-add a user; the owner's own password is changed on the Users page. If the owner is locked out, delete `users.json` on the disk and the setup screen returns (data is not affected).
 
+## Fast order entry
+
+- **↻ Reorder** on any order row copies it into a new order for that clinic (prices refresh to current tiers).
+- Product lines: type part of a name (e.g. "reta 30"), it fills in; **Enter** on qty/price adds the next line.
+- Half-finished orders are kept as a draft for 3 days — come back and it's restored.
+- Unshipped orders: paste the tracking number into the row and press Enter → marked shipped, tracking becomes a UPS/USPS/FedEx link.
+- Inventory: **Restock** on any low product pre-fills a purchase for enough units to get back to 2× the reorder point.
+
 ## Clinic ordering page
 
 Send clinics **https://<your-site>/order**. No login; they see product names and single-unit list prices only (no costs, no other clients), pick quantities, enter clinic/contact/shipping, and submit. The request lands in the **Requests** tab (owner and staff). Click **Approve → create order** to turn it into a real order (volume tier pricing applied, client auto-created if new, rep pre-selected from the client's default). Nothing touches inventory or revenue until approved. Turn the page off in Catalog & Settings → "Clinic ordering page".
