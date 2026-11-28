@@ -85,6 +85,12 @@ Click any client name (orders list, Money → sales by client) to open their pag
 
 Orders → **📦 Pick list**: everything unshipped as one printable sheet — pull quantities per product (with on-hand check) and then a per-order pack list with checkboxes and a tracking line.
 
+## Price list, velocity reorder, rep targets
+
+- **/prices** — public, branded price list with all volume tiers and a "Place an order" button. Send it to clinics and reps. Products with no price are hidden.
+- Inventory shows **30-day sales** and **Runs out in** (days at the last 30 days' pace). REORDER triggers at the reorder point *or* when stock will run out inside your supplier lead time (Settings → Supplier lead time, default 14 days). Restock pre-fills enough for lead time + 30 days.
+- Settings → Sales reps → **Monthly target**: shows a progress bar in Money → Commission by rep and on the rep's own statement.
+
 ## Clinic ordering page
 
 Send clinics **https://<your-site>/order**. No login; they see product names and single-unit list prices only (no costs, no other clients), pick quantities, enter clinic/contact/shipping, and submit. The request lands in the **Requests** tab (owner and staff). Click **Approve → create order** to turn it into a real order (volume tier pricing applied, client auto-created if new, rep pre-selected from the client's default). Nothing touches inventory or revenue until approved. Turn the page off in Catalog & Settings → "Clinic ordering page".
