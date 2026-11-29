@@ -161,7 +161,7 @@ body.pickmode .top, body.pickmode .panel{display:none!important} body.pickmode #
     <h2>Orders</h2><button class="btn primary" id="newOrderBtn">+ New order</button><button class="btn" id="pickBtn" title="Everything unshipped, grouped for packing">📦 Pick list <span class="chip warn" id="pickBadge" hidden>0</span></button>
     <div class="row">
       <select id="ordersMonth" style="width:auto"></select>
-      <select id="ordersFilter" hidden><option value="open">Open</option><option value="unshipped">To ship</option><option value="unpaid">Unpaid</option><option value="all">All</option></select>
+      <select id="ordersFilter" hidden><option value="refunded">Refunded</option><option value="open">Open</option><option value="unshipped">To ship</option><option value="unpaid">Unpaid</option><option value="all">All</option></select>
       <input id="ordersSearch" placeholder="Search client / product / order #" style="width:240px">
     </div>
   </div>
@@ -207,6 +207,17 @@ body.pickmode .top, body.pickmode .panel{display:none!important} body.pickmode #
         <div class="field"><label for="oDatePaid">Date paid</label><input type="date" id="oDatePaid" class="edit"></div>
 
       </div></details>
+      <details id="refundOpts" style="margin-top:10px"><summary class="note" style="cursor:pointer;font-weight:600">Refund / return</summary>
+        <div class="note" style="margin:8px 0 4px">Money you send back comes off revenue on the refund date. The return label is a cost. Units you tick as resalable go back into stock. The rep's commission on the refunded amount is clawed back on the next payout.</div>
+        <div class="form-grid" style="margin-top:8px">
+        <div class="field"><label for="rAmount">Refund to clinic ($)</label><input type="number" step="0.01" min="0" id="rAmount" class="edit" placeholder="0.00"></div>
+        <div class="field"><label for="rDate">Refund date</label><input type="date" id="rDate" class="edit"></div>
+        <div class="field"><label for="rLabel">Return shipping label ($)</label><input type="number" step="0.01" min="0" id="rLabel" class="edit" placeholder="0.00"></div>
+        <div class="field"><label for="rReason">Reason</label><input id="rReason" class="edit" placeholder="damaged, wrong item, changed mind…"></div>
+        <div class="field" style="grid-column:1/-1"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="rFeeReturned"> Square returned its processing fee</label></div>
+        <div class="field" style="grid-column:1/-1"><label>Units returned &amp; resalable (go back into stock)</label><div id="rLines" class="row" style="gap:10px;flex-wrap:wrap"></div></div>
+        <div class="field" style="grid-column:1/-1"><button type="button" class="btn sm" id="rFull">Fill full refund</button> <span class="note" id="rSummary"></span></div>
+        </div></details>
       <div class="row" style="margin-top:12px">
         <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="oShipped"> Shipped</label>
         <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="oPaid"> Paid</label>
@@ -283,6 +294,7 @@ body.pickmode .top, body.pickmode .panel{display:none!important} body.pickmode #
   
     <div class="grid kpis" id="kpis"></div>
     <details style="margin-top:8px"><summary class="note" style="cursor:pointer;font-weight:600">More numbers</summary><div class="grid kpis" id="kpisMore" style="margin-top:8px"></div></details>
+    <div class="card" style="margin-top:14px" id="ownerCard"><div class="card-h"><h3>Owner payout — end of month</h3><span class="note" id="ownerRule"></span></div><div id="ownerBody"></div></div>
     <div class="grid two" style="margin-top:14px">
     <div class="card"><div class="card-h"><h3>Commission by rep</h3><span class="note" id="commRule"></span></div><div class="tbl" id="repTable"></div></div>
     <div class="card"><div class="card-h"><h3>Revenue by day</h3></div><div class="cal" id="cal"></div></div>
@@ -323,6 +335,8 @@ body.pickmode .top, body.pickmode .panel{display:none!important} body.pickmode #
         <div class="field"><label for="sSquare">Card processing fee % (added to product + shipping on Square orders, passed through to Square)</label><input type="number" step="0.1" id="sSquare" class="edit"></div>
         <div class="field"><label for="sPack">Packaging fallback ($/shipment)</label><input type="number" step="0.01" id="sPack" class="edit"></div>
         <div class="field"><label for="sLead">Supplier lead time (days)</label><input type="number" step="1" id="sLead" class="edit" placeholder="14"></div>
+        <div class="field"><label for="sSavings">Owner payout — to savings (% of net profit)</label><input type="number" step="1" min="0" max="100" id="sSavings" class="edit" placeholder="50"></div>
+        <div class="field"><label for="sOwners">Owners &amp; share of the rest (name %, name %)</label><input id="sOwners" class="edit" placeholder="Jeff 50, Morgan 50"></div>
         <div class="field"><label for="sPortal">Clinic ordering page</label><select id="sPortal" class="edit"><option value="on">On — clinics can submit at /order</option><option value="off">Off — page shows "paused"</option></select></div>
         <div class="field"><label for="sBasis">Revenue counts on</label><select id="sBasis" class="edit"><option value="paid">Date paid (cash basis)</option><option value="order">Order date</option></select></div>
         <div class="field"><label for="sDeduct">Commission base</label><select id="sDeduct" class="edit"><option value="yes">Product + shipping (excludes card fee)</option><option value="no">Full invoice total incl. card fee</option></select></div>
@@ -382,7 +396,7 @@ body.pickmode .top, body.pickmode .panel{display:none!important} body.pickmode #
 'use strict';
 // ---------- state ----------
 const S = { hasLogo: false, audit: [], settings: null, products: [], clients: [], orders: [], purchases: [], priceHistory: [], payouts: [], closes: [], requests: [], slipOrderId: null, slipKind: 'invoice', closeMonth: null, payWeek: null, repViewWeek: null, repView: null, repViewMonth: null, db: null, canWrite: null, downloads: null, editingId: null, dashMonth: null, ordersMonth: 'all' };
-const DEFAULTS = { squareFeePct: 0.05, deductSquareFromCommission: true, packagingFallback: 3, chaseDays: 14, revenueBasis: 'paid', shipping: [], reps: [], paymentMethods: ['Zelle','ACH','Square','Cash/Other'] };
+const DEFAULTS = { squareFeePct: 0.05, deductSquareFromCommission: true, packagingFallback: 3, chaseDays: 14, revenueBasis: 'paid', shipping: [], reps: [], savingsPct: 50, owners: [{ name: 'Jeff', pct: 50 }, { name: 'Morgan', pct: 50 }], paymentMethods: ['Zelle','ACH','Square','Cash/Other'] };
 const $ = id => document.getElementById(id);
 const fmt = n => (n == null || isNaN(n)) ? '—' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const pct = n => (n == null || !isFinite(n)) ? '—' : (n * 100).toFixed(1) + '%';
@@ -441,13 +455,24 @@ function calcOrder(o, ps) {
   const packaging = o.shippingType && o.shippingType !== 'Local Pickup' ? packagingPerShipment(ps) : 0;
   const rep = st.reps.find(r => r.name === o.rep);
   const commission = rep ? (+rep.rate || 0) * (total - (st.deductSquareFromCommission ? square : 0)) : 0;
-  const profit = total - squareCost - cogs - shipCost - packaging - commission;
-  return { lines, productSales, discount, shipCharge, shipCost, subtotal, total, square, squareCost, squareEst, feeWaived: !!o.feeWaived && squareEst > 0, packaging, cogs, commission, profit, net: total - squareCost };
+  const rf = o.refund || {}; const refund = Math.max(0, +rf.amount || 0), labelCost = Math.max(0, +rf.labelCost || 0);
+  const clawback = rep && refund ? (+rep.rate || 0) * refund : 0;                            // commission comes back on the refunded amount
+  const feeBack = rf.feeReturned && total > 0 ? squareCost * Math.min(1, refund / total) : 0;  // Square only returns its fee if you say so
+  const restockValue = (rf.restock || []).reduce((a, x) => { const l = lines.find(y => y.product === x.product); return a + (l ? Math.min(+x.qty || 0, +l.qty || 0) * l.unitCost : 0); }, 0);
+  const profit = total - squareCost - cogs - shipCost - packaging - commission - refund - labelCost + clawback + feeBack + restockValue;
+  return { lines, productSales, discount, shipCharge, shipCost, subtotal, total, square, squareCost, squareEst, feeWaived: !!o.feeWaived && squareEst > 0, packaging, cogs, commission, profit, net: total - squareCost, refund, labelCost, clawback, feeBack, restockValue, refundDate: refund || labelCost ? (rf.date || recDate(o) || o.date) : null };
 }
+// refunds landing in a period (by refund date), independent of when the order was paid
+function refundsIn(test, ps) { const out = { amount: 0, label: 0, clawback: 0, feeBack: 0, restockValue: 0, byRep: {}, list: [] };
+  for (const o of S.orders) { if (!o.refund) continue; const c = calcOrder(o, ps); if (!c.refundDate || !test(c.refundDate)) continue;
+    out.amount += c.refund; out.label += c.labelCost; out.clawback += c.clawback; out.feeBack += c.feeBack; out.restockValue += c.restockValue; out.list.push({ o, c });
+    if (o.rep) { const r = out.byRep[o.rep] || (out.byRep[o.rep] = { amount: 0, clawback: 0, list: [] }); r.amount += c.refund; r.clawback += c.clawback; r.list.push({ o, c }); } }
+  return out; }
 function repMonthSummary(month, ps) { // per-rep base commission + tier true-up for a month
   const st = settings(); const out = {};
   for (const o of S.orders) { if (ym(recDate(o)) !== month || !o.rep) continue; const c = calcOrder(o, ps); const r = out[o.rep] || (out[o.rep] = { sales: 0, sq: 0, base: 0, n: 0, bonus: 0, total: 0 });
     r.sales += c.total; r.sq += c.square; r.base += c.commission; r.n++; }
+  const rfm = refundsIn(d => ym(d) === month, ps); for (const [name, x] of Object.entries(rfm.byRep)) { const r = out[name] || (out[name] = { sales: 0, sq: 0, base: 0, n: 0, bonus: 0, total: 0 }); r.sales -= x.amount; r.base -= x.clawback; r.refunds = (r.refunds || 0) + x.amount; r.clawback = (r.clawback || 0) + x.clawback; }
   for (const [name, r] of Object.entries(out)) { const cfg = st.reps.find(x => x.name === name) || {}; const th = +cfg.bonusThreshold || 0, br = +cfg.bonusRate || 0;
     r.rate = +cfg.rate || 0; r.bonusHit = th > 0 && r.sales >= th; r.bonus = r.bonusHit && br > r.rate ? (br - r.rate) * (r.sales - (st.deductSquareFromCommission ? r.sq : 0)) : 0; r.total = r.base + r.bonus; r.threshold = th; r.bonusRate = br; }
   return out;
@@ -457,6 +482,8 @@ function repWeekSummary(mon, ps) { // per rep: orders paid Mon–Sun, base commi
   const sun = addDays(mon, 6); const st = settings(); const out = {};
   for (const o of S.orders) { const d = recDate(o); if (!d || d < mon || d > sun || !o.rep) continue; const c = calcOrder(o, ps); const r = out[o.rep] || (out[o.rep] = { orders: [], sales: 0, sq: 0, base: 0, bonus: 0, bonusMonth: null, total: 0 });
     r.orders.push({ num: o.num, date: o.date, datePaid: d, client: o.client, total: c.total, square: c.square, commission: c.commission }); r.sales += c.total; r.sq += c.square; r.base += c.commission; }
+  const rfw = refundsIn(d => d >= mon && d <= sun, ps); for (const [n, x] of Object.entries(rfw.byRep)) { const r = out[n] || (out[n] = { orders: [], sales: 0, sq: 0, base: 0, bonus: 0, bonusMonth: null, total: 0 });
+    for (const { o, c } of x.list) r.orders.push({ num: o.num, date: o.date, datePaid: c.refundDate, client: o.client + ' — REFUND' + (o.refund.reason ? ' (' + o.refund.reason + ')' : ''), total: -c.refund, square: 0, commission: -c.clawback, refund: true }); r.sales -= x.amount; r.base -= x.clawback; }
   // month-end bonus true-up lands in the week containing the last day of the month
   for (let d = mon; d <= sun; d = addDays(d, 1)) { if (d === monthEnd(ym(d))) { const ms = repMonthSummary(ym(d), ps); for (const [n, m] of Object.entries(ms)) { if (m.bonus > 0) { const r = out[n] || (out[n] = { orders: [], sales: 0, sq: 0, base: 0, bonus: 0, bonusMonth: null, total: 0 }); r.bonus += m.bonus; r.bonusMonth = ym(d); } } } }
   for (const [n, r] of Object.entries(out)) { r.rate = +(st.reps.find(x => x.name === n) || {}).rate || 0; r.total = r.base + r.bonus; r.orders.sort((a, b) => (a.datePaid + a.num).localeCompare(b.datePaid + b.num)); }
@@ -480,7 +507,8 @@ function lotsFor(product) { // lots received (Purchases) minus lots shipped (ord
 }
 function inventoryRows() {
   const ps = purchaseStats(); const sold = {}; const sold30 = {}; const cutoff = addDays(today(), -30);
-  for (const o of S.orders) for (const l of o.lines || []) { sold[l.product] = (sold[l.product] || 0) + (+l.qty || 0); if (o.date >= cutoff) sold30[l.product] = (sold30[l.product] || 0) + (+l.qty || 0); }
+  for (const o of S.orders) { for (const l of o.lines || []) { sold[l.product] = (sold[l.product] || 0) + (+l.qty || 0); if (o.date >= cutoff) sold30[l.product] = (sold30[l.product] || 0) + (+l.qty || 0); }
+    for (const x of (o.refund && o.refund.restock) || []) sold[x.product] = (sold[x.product] || 0) - (+x.qty || 0); }
   return S.products.slice().sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).map(p => {
     const opening = p.opening == null || p.opening === '' ? null : +p.opening;
     const restocked = ps.m[p.name]?.units || 0; const s = sold[p.name] || 0;
@@ -524,7 +552,7 @@ function productOptions(selected) {
   return `<option value="">— product —</option>` + S.products.slice().sort((a, b) => a.name.localeCompare(b.name)).map(p => `<option${p.name === selected ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
 }
 function renderLines() {
-  const ps = purchaseStats();
+  const ps = purchaseStats(); setTimeout(() => { try { renderRefundLines(); } catch (e) {} }, 0);
   $('lineRows').innerHTML = formLines.map((l, i) => {
     const p = productByName(l.product); const qty = +l.qty || 0;
     const up = l.unitPrice != null && l.unitPrice !== '' ? +l.unitPrice : (tierPrice(p, qty) ?? '');
@@ -561,9 +589,24 @@ function formOrder() {
     date: $('oDate').value || today(), client: $('oClient').value.trim(), provider: $('oProvider').value.trim(), rep: $('oRep').value,
     shippingType: $('oShipType').value, shippingCharge: $('oShipCharge').value === '' ? null : +$('oShipCharge').value,
     shippingCost: $('oShipCost').value === '' ? null : +$('oShipCost').value, payment: $('oPayment').value, tracking: $('oTracking').value.trim(),
-    datePaid: $('oDatePaid').value, shipped: $('oShipped').checked, paid: $('oPaid').checked, feeWaived: $('oFeeWaived').checked, discountAmt: +$('oDiscAmt').value || 0, discountPct: +$('oDiscPct').value || 0, notes: $('oNotes').value.trim(),
+    datePaid: $('oDatePaid').value, shipped: $('oShipped').checked, paid: $('oPaid').checked, feeWaived: $('oFeeWaived').checked, discountAmt: +$('oDiscAmt').value || 0, discountPct: +$('oDiscPct').value || 0, notes: $('oNotes').value.trim(), refund: formRefund(),
     lines: formLines.filter(l => l.product).map(l => ({ product: l.product, qty: +l.qty || 0, unitPrice: l.unitPrice != null && l.unitPrice !== '' ? +l.unitPrice : (tierPrice(productByName(l.product), +l.qty || 0) ?? 0), promo: +l.promo || 0, lot: (l.lot || '').trim(), costAtSale: l.costAtSale != null && l.costProduct === l.product ? l.costAtSale : unitCost(productByName(l.product), purchaseStats()) })) };
 }
+function formRefund() {
+  const amount = +$('rAmount').value || 0, labelCost = +$('rLabel').value || 0;
+  const restock = [...$('rLines').querySelectorAll('input.rq')].map(i => ({ product: i.dataset.product, qty: +i.value || 0 })).filter(x => x.qty > 0);
+  if (!amount && !labelCost && !restock.length) return null;
+  return { amount, labelCost, date: $('rDate').value || today(), reason: $('rReason').value.trim(), feeReturned: $('rFeeReturned').checked, restock };
+}
+function renderRefundLines(r) {
+  if (!r && $('rLines').contains(document.activeElement)) return;
+  const prev = {}; for (const i of $('rLines').querySelectorAll('input.rq')) prev[i.dataset.product] = i.value; for (const x of (r && r.restock) || []) prev[x.product] = x.qty;
+  const ls = formLines.filter(l => l.product);
+  $('rLines').innerHTML = ls.length ? ls.map(l => `<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="number" min="0" max="${+l.qty || 0}" class="edit num rq" data-product="${esc(l.product)}" value="${esc(prev[l.product] ?? '')}" placeholder="0" style="width:64px"> of ${+l.qty || 0} ${esc(l.product)}</label>`).join('') : '<span class="note">Add order lines first.</span>';
+}
+function loadRefundIntoForm(r) { r = r || {}; $('rAmount').value = r.amount || ''; $('rDate').value = r.date || ''; $('rLabel').value = r.labelCost || ''; $('rReason').value = r.reason || ''; $('rFeeReturned').checked = !!r.feeReturned; renderRefundLines(r); $('refundOpts').open = !!(r.amount || r.labelCost); }
+$('rFull').onclick = () => { const c = calcOrder(formOrder(), purchaseStats()); $('rAmount').value = c.total.toFixed(2); if (!$('rDate').value) $('rDate').value = today(); for (const i of $('rLines').querySelectorAll('input.rq')) i.value = i.max; renderOrderTotals(); };
+['rAmount','rDate','rLabel','rReason','rFeeReturned'].forEach(id => $(id).addEventListener('input', renderOrderTotals)); $('rLines').addEventListener('input', renderOrderTotals);
 function renderOrderTotals() {
   const o = formOrder(); const c = calcOrder(o, purchaseStats()); const st = settings();
   $('orderNumPreview').textContent = 'Order # ' + (o.num || '');
@@ -572,21 +615,24 @@ function renderOrderTotals() {
   if (o.payment === 'Square') main.push(['Card fee' + (c.feeWaived ? ' (not charged)' : ` (${pct(st.squareFeePct)})`), fmt(c.square)]);
   main.push(['<b>Total — clinic pays</b>', `<b class="big">${fmt(c.total)}</b>`]);
   const detail = [['Square takes', fmt(-c.squareCost)], ['Product cost', fmt(-c.cogs)], ['Shipping cost', fmt(-c.shipCost)]]; if (c.packaging) detail.push(['Packaging', fmt(-c.packaging)]); if (c.commission) detail.push([`Commission${o.rep ? ' — ' + esc(o.rep) : ''}`, fmt(-c.commission)]);
+  if (c.refund) { main.push([`<span class="bad">Refunded${o.refund.date ? ' ' + esc(o.refund.date) : ''}</span>`, `<span class="bad">${fmt(-c.refund)}</span>`]); if (c.labelCost) detail.push(['Return label', fmt(-c.labelCost)]); if (c.clawback) detail.push(['Commission clawed back', fmt(c.clawback)]); if (c.restockValue) detail.push(['Returned stock (resalable)', fmt(c.restockValue)]);
+    $('rSummary').textContent = `Net after refund: ${fmt(c.total - c.refund)} · profit on this order ${fmt(c.profit)}`; } else $('rSummary').textContent = '';
   $('orderTotals').innerHTML = main.map(row).join('') + `<details style="grid-column:1/-1;margin-top:6px"><summary class="note" style="cursor:pointer">Profit on this order: <b class="${c.profit < 0 ? 'bad' : ''}">${fmt(c.profit)}</b></summary><div class="totals" style="margin-top:6px">${detail.map(row).join('')}</div></details>`;
 }
 ['oDate','oClient','oProvider','oRep','oShipType','oShipCharge','oShipCost','oPayment','oTracking','oDatePaid','oShipped','oPaid','oFeeWaived','oDiscAmt','oDiscPct','oNotes'].forEach(id => $(id).addEventListener('input', renderOrderTotals));
+$('lineRows').addEventListener('input', () => renderRefundLines()); $('lineRows').addEventListener('change', () => renderRefundLines());
 $('oShipType').addEventListener('change', () => { const row = settings().shipping.find(s => s.name === $('oShipType').value); $('oShipCharge').value = row ? row.charge : ''; renderOrderTotals(); });
 $('oClient').addEventListener('change', () => { const c = S.clients.find(x => x.name === $('oClient').value); if (!c) return; if (c.defaultShipping && !$('oShipType').value) { $('oShipType').value = c.defaultShipping; $('oShipType').dispatchEvent(new Event('change')); } if (c.defaultRep && !S.editingId) { $('oRep').value = c.defaultRep; renderOrderTotals(); } });
 $('oPaid').addEventListener('change', () => { if ($('oPaid').checked && !$('oDatePaid').value) $('oDatePaid').value = today(); renderOrderTotals(); });
 const DRAFT_KEY = 'zemo.draft';
-try { $('ordersFilter').value = localStorage.getItem('zemo.ordersFilter') || 'open'; } catch (e) { $('ordersFilter').value = 'open'; }
+try { $('ordersFilter').value = localStorage.getItem('zemo.ordersFilter') || 'all'; } catch (e) { $('ordersFilter').value = 'all'; }
 $('ordersFilter').addEventListener('change', () => { try { localStorage.setItem('zemo.ordersFilter', $('ordersFilter').value); } catch (e) {} });
 function saveDraft() { if (S.editingId) return; try { const o = formOrder(); if (!o.client && !o.lines.length && !formLines.some(l => l.product)) { localStorage.removeItem(DRAFT_KEY); return; } localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), o, lines: formLines })); } catch (e) {} }
 function loadDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (!d || Date.now() - d.at > 3 * 864e5) return false; const o = d.o; $('oDate').value = o.date || today(); $('oClient').value = o.client || ''; $('oProvider').value = o.provider || ''; $('oRep').value = o.rep || ''; $('oShipType').value = o.shippingType || ''; $('oShipCharge').value = o.shippingCharge ?? ''; $('oShipCost').value = o.shippingCost ?? ''; $('oPayment').value = o.payment || 'Square'; $('oTracking').value = o.tracking || ''; $('oDatePaid').value = o.datePaid || ''; $('oNotes').value = o.notes || ''; $('oDiscAmt').value = o.discountAmt || ''; $('oDiscPct').value = o.discountPct || ''; $('oShipped').checked = !!o.shipped; $('oPaid').checked = !!o.paid; $('oFeeWaived').checked = !!o.feeWaived; formLines = d.lines && d.lines.length ? d.lines : [{ product: '', qty: 1, unitPrice: null, promo: '' }]; renderLines(); $('saveMsg').textContent = 'Restored your unsaved draft.'; return true; } catch (e) { return false; } }
 function resetOrderForm() {
   S.editingId = null; $('orderFormTitle').textContent = 'New order'; $('openSlipBtn').hidden = true;
   $('oDate').value = today(); $('oClient').value = ''; $('oProvider').value = ''; $('oShipCharge').value = ''; $('oShipCost').value = ''; $('oTracking').value = ''; $('oDatePaid').value = ''; $('oNotes').value = '';
-  $('oShipped').checked = false; $('oPaid').checked = false; $('oFeeWaived').checked = false; $('oDiscAmt').value = ''; $('oDiscPct').value = ''; $('saveMsg').textContent = '';
+  $('oShipped').checked = false; $('oPaid').checked = false; $('oFeeWaived').checked = false; $('oDiscAmt').value = ''; $('oDiscPct').value = ''; $('saveMsg').textContent = ''; loadRefundIntoForm(null);
   const st = settings(); fillSelect($('oRep'), st.reps.map(r => r.name), st.reps[0]?.name, 'No rep'); fillSelect($('oShipType'), st.shipping.map(s => s.name), '', 'Select…'); fillSelect($('oPayment'), st.paymentMethods, 'Square');
   formLines = [{ product: '', qty: 1, unitPrice: null, promo: '' }]; renderLines();
 }
@@ -596,7 +642,7 @@ function loadOrderIntoForm(o) {
   $('oDate').value = o.date; $('oClient').value = o.client || ''; $('oProvider').value = o.provider || ''; $('oShipCharge').value = o.shippingCharge ?? ''; $('oShipCost').value = o.shippingCost ?? '';
   $('oTracking').value = o.tracking || ''; $('oDatePaid').value = o.datePaid || ''; $('oShipped').checked = !!o.shipped; $('oPaid').checked = !!o.paid; $('oFeeWaived').checked = !!o.feeWaived; $('oDiscAmt').value = o.discountAmt || ''; $('oDiscPct').value = o.discountPct || ''; $('oNotes').value = o.notes || '';
   formLines = (o.lines || []).map(l => ({ product: l.product, qty: l.qty, unitPrice: l.unitPrice, promo: l.promo || '', lot: l.lot || '', priceTouched: true, costAtSale: l.costAtSale, costProduct: l.product })); if (!formLines.length) formLines = [{ product: '', qty: 1, unitPrice: null, promo: '' }];
-  renderLines(); showTab('new'); window.scrollTo({ top: 0 });
+  renderLines(); loadRefundIntoForm(o.refund); showTab('new'); window.scrollTo({ top: 0 });
 }
 $('resetOrder').onclick = resetOrderForm;
 $('saveOrder').onclick = async () => {
@@ -618,14 +664,15 @@ function renderOrders() {
   let rows = S.orders.slice().sort((a, b) => (b.date + b.num).localeCompare(a.date + a.num));
   if (S.ordersMonth !== 'all') rows = rows.filter(o => ym(o.date) === S.ordersMonth);
   const nUnshipped = S.orders.filter(o => !o.shipped).length, nUnpaid = S.orders.filter(o => !o.paid).length, nOpen = S.orders.filter(o => !o.shipped || !o.paid).length;
-  $('statusChips').innerHTML = [['open', `Open work (${nOpen})`], ['unshipped', `To ship (${nUnshipped})`], ['unpaid', `Unpaid (${nUnpaid})`], ['all', `All (${S.orders.length})`]].map(([v, l]) => `<button class="fchip" data-f="${v}" aria-pressed="${f === v}">${l}</button>`).join('');
-  if (f === 'open') rows = rows.filter(o => !o.shipped || !o.paid); if (f === 'unpaid') rows = rows.filter(o => !o.paid); if (f === 'unshipped') rows = rows.filter(o => !o.shipped);
+  const nRef = S.orders.filter(o => o.refund && (+o.refund.amount || +o.refund.labelCost)).length;
+  $('statusChips').innerHTML = [['all', `All (${S.orders.length})`], ['open', `Open work (${nOpen})`], ['unshipped', `To ship (${nUnshipped})`], ['unpaid', `Unpaid (${nUnpaid})`], ...(nRef ? [['refunded', `Refunded (${nRef})`]] : [])].map(([v, l]) => `<button class="fchip" data-f="${v}" aria-pressed="${f === v}">${l}</button>`).join('');
+  if (f === 'refunded') rows = rows.filter(o => o.refund && (+o.refund.amount || +o.refund.labelCost)); if (f === 'open') rows = rows.filter(o => !o.shipped || !o.paid); if (f === 'unpaid') rows = rows.filter(o => !o.paid); if (f === 'unshipped') rows = rows.filter(o => !o.shipped);
   if (q) rows = rows.filter(o => (o.num + ' ' + o.client + ' ' + (o.lines || []).map(l => l.product).join(' ')).toLowerCase().includes(q));
   const calc = rows.map(o => [o, calcOrder(o, ps)]);
   const tot = calc.reduce((a, [o, c]) => { a.rev += c.total; a.unpaid += o.paid ? 0 : c.total; a.comm += c.commission; a.profit += c.profit; return a; }, { rev: 0, unpaid: 0, comm: 0, profit: 0 });
   $('ordersKpis').innerHTML = kpi('Orders', rows.length) + kpi('Revenue', fmt(tot.rev)) + kpi('Unpaid', fmt(tot.unpaid), tot.unpaid > 0 ? 'bad' : '') + kpi('Commission', fmt(tot.comm)) + kpi('Profit', fmt(tot.profit), tot.profit < 0 ? 'bad' : 'good');
   if (!rows.length) { $('ordersTable').innerHTML = `<div class="empty">${f === 'open' ? 'No open work — everything is shipped and paid.' : 'No orders match.'}</div>`; $('ordersCards').innerHTML = $('ordersTable').innerHTML; return; }
-  $('ordersCards').innerHTML = calc.map(([o, c]) => `<div class="ocard" data-id="${o.id}"><div class="h"><b class="num">${esc(o.num)}</b><span class="num">${fmt(c.total)}</span></div><div><span class="clientlink" data-client="${esc(o.client)}">${esc(o.client)}</span> <span class="note">· ${esc(o.date)}</span></div><div class="items">${(o.lines || []).map(l => `${l.qty}× ${esc(l.product)}`).join(', ')}</div>
+  $('ordersCards').innerHTML = calc.map(([o, c]) => `<div class="ocard" data-id="${o.id}"><div class="h"><b class="num">${esc(o.num)}</b><span class="num">${fmt(c.total)}${c.refund ? ` <span class="chip bad">Refunded ${fmt(c.refund)}</span>` : ''}</span></div><div><span class="clientlink" data-client="${esc(o.client)}">${esc(o.client)}</span> <span class="note">· ${esc(o.date)}</span></div><div class="items">${(o.lines || []).map(l => `${l.qty}× ${esc(l.product)}`).join(', ')}</div>
     <div class="acts"><button class="chip ${o.shipped ? 'good' : 'warn'} tog" data-k="shipped" style="border:0;cursor:pointer">${o.shipped ? 'Shipped' : 'Unshipped'}</button><button class="chip ${o.paid ? 'good' : 'bad'} tog" data-k="paid" style="border:0;cursor:pointer">${o.paid ? 'Paid' : 'Unpaid'}</button><button class="btn sm slip">🧾</button><button class="btn sm reorder">↻</button><button class="btn sm cedit">Edit</button></div>
     ${!o.shipped ? `<div style="margin-top:8px"><input class="edit num shipTrack" placeholder="paste tracking → Enter ships" style="width:100%"></div>` : (o.tracking ? `<div style="margin-top:6px">${trackLink(o.tracking)}</div>` : '')}</div>`).join('');
   $('ordersTable').innerHTML = `<table><thead><tr><th>Order #</th><th>Date</th><th>Client</th><th>Items</th><th>Shipping</th><th>Pay</th><th class="r">Total (incl. fee)</th><th class="r">Card fee</th><th class="r">Commission</th><th class="r">Profit</th><th>Shipped</th><th>Paid</th><th>Days</th><th></th></tr></thead><tbody>` +
@@ -633,7 +680,7 @@ function renderOrders() {
       const days = o.paid ? '' : Math.max(0, Math.round((Date.now() - new Date(o.date + 'T00:00:00')) / 864e5));
       const items = (o.lines || []).map(l => `${l.qty}× ${esc(l.product)}`).join(', ');
       return `<tr class="clickable" data-id="${o.id}"><td class="num">${esc(o.num)}</td><td class="num">${esc(o.date)}</td><td><span class="clientlink" data-client="${esc(o.client)}">${esc(o.client)}</span></td><td style="white-space:normal;min-width:220px;font-size:.85rem">${items}</td><td>${esc(o.shippingType)}</td><td>${esc(o.payment)}</td>
-        <td class="r num">${fmt(c.total)}${c.discount ? `<br><span class="note">−${fmt(c.discount)} disc.</span>` : ''}</td><td class="r num">${c.feeWaived ? `<span class="chip warn" title="Square fee ${fmt(c.squareCost)} absorbed">not charged</span>` : fmt(c.square)}</td><td class="r num">${fmt(c.commission)}</td><td class="r num ${c.profit < 0 ? 'bad' : ''}">${fmt(c.profit)}</td>
+        <td class="r num">${fmt(c.total)}${c.discount ? `<br><span class="note">−${fmt(c.discount)} disc.</span>` : ''}${c.refund ? `<br><span class="chip bad" title="Refunded ${esc(o.refund.date || '')}${o.refund.reason ? ' · ' + esc(o.refund.reason) : ''}">Refunded ${fmt(c.refund)}</span>` : ''}</td><td class="r num">${c.feeWaived ? `<span class="chip warn" title="Square fee ${fmt(c.squareCost)} absorbed">not charged</span>` : fmt(c.square)}</td><td class="r num">${fmt(c.commission)}</td><td class="r num ${c.profit < 0 ? 'bad' : ''}">${fmt(c.profit)}</td>
         <td style="white-space:nowrap">${o.shipped ? `<button class="chip good tog" data-k="shipped" style="border:0;cursor:pointer">Shipped</button>${o.tracking ? '<br>' + trackLink(o.tracking) : ''}` : `<input class="edit num shipTrack" placeholder="paste tracking → ships" style="width:150px;font-size:.8rem" title="Paste a tracking number and press Enter to mark shipped" value=""> <button class="chip warn tog" data-k="shipped" style="border:0;cursor:pointer" title="Mark shipped without tracking">Unshipped</button>`}</td>
         <td><button class="chip ${o.paid ? 'good' : 'bad'} tog" data-k="paid" style="border:0;cursor:pointer">${o.paid ? 'Paid' : 'Unpaid'}</button></td>
         <td class="num">${days === '' ? '' : days + 'd'}</td>
@@ -755,6 +802,7 @@ function renderActivity() {
   const t = today(); const ps = purchaseStats(); const items = [];
   for (const o of S.orders) { const c = calcOrder(o, ps); if (o.date === t) items.push({ at: o.createdAt || (o.date + 'T00:00:00'), k: 'order', text: `Order ${o.num} — ${o.client} — ${fmt(c.total)}${o.rep ? ' (' + o.rep + ')' : ''}`, cls: 'neutral', label: 'Order' });
     if (o.paid && o.datePaid === t) items.push({ at: o.updatedAt || (t + 'T12:00:00'), k: 'paid', text: `Paid ${o.num} — ${o.client} — ${fmt(c.total)}${o.payment ? ' via ' + o.payment : ''}`, cls: 'good', label: 'Paid' }); }
+  for (const o of S.orders) { if (o.refund && o.refund.date === t) items.push({ at: o.updatedAt || (t + 'T12:00:00'), k: 'refund', text: `Refund ${o.num} — ${o.client} — ${fmt(+o.refund.amount || 0)}${+o.refund.labelCost ? ' + ' + fmt(+o.refund.labelCost) + ' return label' : ''}`, cls: 'bad', label: 'Refund' }); }
   for (const r of S.requests) { if ((r.submittedAt || '').slice(0, 10) === t) items.push({ at: r.submittedAt, k: 'req', text: `Online request from ${r.clinic} — ${r.lines.reduce((a, l) => a + l.qty, 0)} units${r.status !== 'pending' ? ' · ' + r.status : ''}`, cls: r.status === 'pending' ? 'warn' : 'neutral', label: 'Request' }); }
   for (const pu of S.purchases) if (pu.date === t) items.push({ at: pu.createdAt || (t + 'T00:00:00'), k: 'purch', text: `Purchase — ${pu.category}${pu.product ? ' · ' + pu.product + ' ×' + pu.qty : ''} — ${fmt(pu.total)}`, cls: 'neutral', label: 'Purchase' });
   const todays = S.orders.filter(o => o.date === t); const paidT = S.orders.filter(o => o.paid && o.datePaid === t); const pend = S.requests.filter(r => r.status === 'pending').length;
@@ -769,6 +817,22 @@ function renderActivity() {
   items.sort((a, b) => (b.at || '').localeCompare(a.at || ''));
   $('activity').innerHTML = items.length ? `<table><tbody>` + items.slice(0, 30).map(i => `<tr><td class="num" style="width:70px">${esc((i.at || '').slice(11, 16))}</td><td style="width:90px"><span class="chip ${i.cls}">${i.label}</span></td><td style="white-space:normal">${esc(i.text)}</td></tr>`).join('') + `</tbody></table>` : `<div class="empty">Nothing yet today.</div>`;
 }
+// end-of-month owner distribution: savings first, the rest split between the owners by their shares
+function ownerSplit(profit, st) { st = st || settings(); const owners = (st.owners || []).filter(o => o.name); const sumPct = owners.reduce((a, o) => a + (+o.pct || 0), 0) || 1;
+  const base = Math.max(0, profit); const savings = base * ((+st.savingsPct || 0) / 100); const rest = base - savings;
+  return { profit, savings, rest, shares: owners.map(o => ({ name: o.name, pct: +o.pct || 0, amount: rest * ((+o.pct || 0) / sumPct) })) }; }
+function renderOwnerPayout(month, profit) {
+  const st = settings(); const sp = ownerSplit(profit, st); const po = S.payouts.find(p => p.id === 'owner_' + month); const locked = S.closes.find(c => c.id === month);
+  $('ownerRule').textContent = `${st.savingsPct || 0}% of net profit to savings, the rest ${sp.shares.map(s => s.name + ' ' + s.pct + '%').join(' / ')}`;
+  const row = (k, v, cls) => `<tr><td>${k}</td><td class="r num ${cls || ''}">${fmt(v)}</td></tr>`;
+  const hist = S.payouts.filter(p => p.owner).sort((a, b) => b.month.localeCompare(a.month)).slice(0, 6);
+  $('ownerBody').innerHTML = (profit <= 0 ? `<div class="empty">No distribution for ${monthLabel(month)} — net profit is ${fmt(profit)}.</div>` :
+    `<div class="tbl"><table><tbody>${row('Net profit ' + monthLabel(month) + (locked ? ' (locked)' : ' (live — changes until the month is locked)'), profit)}${row('→ Savings account (' + (st.savingsPct || 0) + '%)', sp.savings, 'good')}${sp.shares.map(s => row('→ ' + esc(s.name) + ' (' + s.pct + '% of the rest)', s.amount)).join('')}</tbody></table></div>`) +
+    `<div class="row" style="margin-top:10px;gap:14px;align-items:center"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="ownerPaid"${po && po.paid ? ' checked' : ''}${profit <= 0 ? ' disabled' : ''}> Distributed${po && po.paid ? ' · ' + esc(po.datePaid) + ' · ' + fmt(po.profit) + ' profit' : ''}</label>${po && po.paid && Math.abs(po.profit - profit) > 0.5 ? `<span class="chip warn" title="Profit has changed since you marked it distributed">was ${fmt(po.profit)}, now ${fmt(profit)}</span>` : ''}</div>` +
+    (hist.length ? `<details style="margin-top:8px"><summary class="note" style="cursor:pointer">Past distributions</summary><div class="tbl"><table><thead><tr><th>Month</th><th class="r">Profit</th><th class="r">Savings</th>${sp.shares.map(s => `<th class="r">${esc(s.name)}</th>`).join('')}<th>Paid on</th></tr></thead><tbody>${hist.map(p => `<tr><td>${monthLabel(p.month)}</td><td class="r num">${fmt(p.profit)}</td><td class="r num">${fmt(p.savings)}</td>${sp.shares.map(s => `<td class="r num">${fmt((p.shares || []).find(x => x.name === s.name)?.amount || 0)}</td>`).join('')}<td class="num">${p.paid ? esc(p.datePaid) : '<span class="chip warn">Pending</span>'}</td></tr>`).join('')}</tbody></table></div></details>` : '');
+}
+$('ownerBody').addEventListener('change', async e => { if (e.target.id !== 'ownerPaid') return; const m = S.dashMonth; const locked = S.closes.find(c => c.id === m); const profit = locked ? locked.snapshot.pnl.profit : closeData(m).pnl.profit; const sp = ownerSplit(profit);
+  await write('payouts', 'owner_' + m, { owner: true, month: m, profit, savings: sp.savings, shares: sp.shares, paid: e.target.checked, datePaid: e.target.checked ? today() : '' }); toast(e.target.checked ? 'Marked ' + monthLabel(m) + ' distributed' : 'Unmarked'); });
 function renderDash() {
   renderActivity();
   const months = monthsAvailable(); if (!S.dashMonth || !months.includes(S.dashMonth)) S.dashMonth = months[0];
@@ -778,7 +842,11 @@ function renderDash() {
   t.unpaid = openAll.reduce((a, o) => a + calcOrder(o, ps).total, 0); t.unshipped = booked.filter(o => !o.shipped).length;
   const spend = S.purchases.filter(p => ym(p.date) === S.dashMonth).reduce((a, p) => a + (+p.total || 0), 0);
   const repsM = repMonthSummary(S.dashMonth, ps); const bonusTotal = Object.values(repsM).reduce((a, r) => a + r.bonus, 0); t.comm += bonusTotal; t.profit -= bonusTotal;
-  $('kpis').innerHTML = kpi('Revenue', fmt(t.rev)) + kpi('Product cost', fmt(t.cogs)) + kpi('Shipping + fees', fmt(t.shipc + t.pack + t.sq)) + kpi('Commission', fmt(t.comm)) + kpi('Net profit', fmt(t.profit), t.profit < 0 ? 'bad' : 'good') + kpi('Margin', pct(t.rev ? t.profit / t.rev : null)) + kpi(st.revenueBasis === 'order' ? 'Orders' : 'Orders paid', orders.length);
+  // undo per-order refund effects (they're keyed to the paid month) and re-apply by refund date
+  for (const [, c] of calc) { t.profit += c.refund + c.labelCost - c.clawback - c.feeBack - c.restockValue; }
+  const rfD = refundsIn(d => ym(d) === S.dashMonth, ps); t.rev -= rfD.amount; t.refunds = rfD.amount; t.label = rfD.label; t.comm -= rfD.clawback; t.sq -= rfD.feeBack; t.profit += -rfD.amount - rfD.label + rfD.clawback + rfD.feeBack + rfD.restockValue;
+  try { const lk = S.closes.find(c => c.id === S.dashMonth); renderOwnerPayout(S.dashMonth, lk ? lk.snapshot.pnl.profit : t.profit); } catch (e) { console.error(e); }
+  $('kpis').innerHTML = kpi('Revenue' + (t.refunds ? ' (after refunds)' : ''), fmt(t.rev)) + kpi('Product cost', fmt(t.cogs)) + kpi('Shipping + fees', fmt(t.shipc + t.pack + t.sq + (t.label || 0))) + kpi('Commission', fmt(t.comm)) + kpi('Net profit', fmt(t.profit), t.profit < 0 ? 'bad' : 'good') + kpi('Margin', pct(t.rev ? t.profit / t.rev : null)) + kpi(st.revenueBasis === 'order' ? 'Orders' : 'Orders paid', orders.length);
   $('kpisMore').innerHTML = kpi('Product sales (net of discounts)', fmt(t.prod)) + kpi('Shipping charged', fmt(t.ship)) + kpi('Shipping cost', fmt(t.shipc)) + kpi('Packaging', fmt(t.pack)) + kpi('Card fees billed / paid', `${fmt(t.sqBilled)} <span class="note">/ ${fmt(t.sq)}</span>`) + kpi('Avg order', fmt(orders.length ? t.rev / orders.length : null)) + kpi('Orders booked', booked.length) + kpi('Unpaid (all open)', fmt(t.unpaid), t.unpaid ? 'bad' : '') + kpi('Unshipped (booked)', t.unshipped, t.unshipped ? 'bad' : '') + kpi('Cash on purchases', fmt(spend));
   $('basisNote').textContent = st.revenueBasis === 'order' ? 'Counted on order date' : 'Counted on the date the client paid. Unpaid orders are under Orders → Unpaid invoices.';
   $('commRule').textContent = `Base rate × (sales${st.deductSquareFromCommission ? ' − Square fee' : ''}); bonus rate applies to the whole month once the threshold is hit`;
@@ -808,7 +876,7 @@ let settingsDirty = false;
 function renderSettings() {
   const st = settings();
   if (!settingsDirty) {
-    $('sSquare').value = ((+st.squareFeePct || 0) * 100).toFixed(1); $('sPack').value = st.packagingFallback; $('sDeduct').value = st.deductSquareFromCommission ? 'yes' : 'no'; $('sBasis').value = st.revenueBasis || 'paid'; $('sPortal').value = st.clinicPortal === false ? 'off' : 'on'; $('sLead').value = st.leadDays || 14; $('portalLink').textContent = location.origin + '/order'; const co = company(); $('cName').value = co.name; $('cAddr').value = co.addr; $('cEmail').value = co.email; $('cPhone').value = co.phone; $('cFooter').value = co.footer; $('cRuo').value = co.ruo; $('brandName').textContent = co.name + ' Order Desk'; $('sPayments').value = (st.paymentMethods || []).join(', ');
+    $('sSquare').value = ((+st.squareFeePct || 0) * 100).toFixed(1); $('sPack').value = st.packagingFallback; $('sDeduct').value = st.deductSquareFromCommission ? 'yes' : 'no'; $('sBasis').value = st.revenueBasis || 'paid'; $('sPortal').value = st.clinicPortal === false ? 'off' : 'on'; $('sLead').value = st.leadDays || 14; $('sSavings').value = st.savingsPct ?? 50; $('sOwners').value = (st.owners || []).map(o => `${o.name} ${o.pct}`).join(', '); $('portalLink').textContent = location.origin + '/order'; const co = company(); $('cName').value = co.name; $('cAddr').value = co.addr; $('cEmail').value = co.email; $('cPhone').value = co.phone; $('cFooter').value = co.footer; $('cRuo').value = co.ruo; $('brandName').textContent = co.name + ' Order Desk'; $('sPayments').value = (st.paymentMethods || []).join(', ');
     $('repsEdit').innerHTML = `<table><thead><tr><th>Rep</th><th class="r">Base rate %</th><th class="r">Bonus threshold ($/mo)</th><th class="r">Bonus rate %</th><th class="r">Monthly target ($)</th><th></th></tr></thead><tbody>` + st.reps.map((r, i) => `<tr><td><input class="edit rep-n" data-i="${i}" value="${esc(r.name)}"></td><td><input class="edit rep-r num" data-i="${i}" type="number" step="0.5" value="${((+r.rate || 0) * 100).toFixed(1)}" style="width:80px"></td><td><input class="edit rep-t num" data-i="${i}" type="number" step="1000" value="${r.bonusThreshold ?? ''}" placeholder="none" style="width:110px"></td><td><input class="edit rep-b num" data-i="${i}" type="number" step="0.5" value="${r.bonusRate != null ? (r.bonusRate * 100).toFixed(1) : ''}" style="width:80px"></td><td><input class="edit rep-g num" data-i="${i}" type="number" step="1000" value="${r.target ?? ''}" placeholder="none" style="width:110px"></td><td><button class="btn sm rep-del" data-i="${i}">×</button></td></tr>`).join('') + `<tr><td colspan="6"><button class="btn sm" id="repAdd">+ Add rep</button></td></tr></tbody></table>`;
     $('shipEdit').innerHTML = `<table><thead><tr><th>Shipping type</th><th class="r">Charge to client</th><th class="r">Our est. cost</th><th></th></tr></thead><tbody>` + st.shipping.map((s, i) => `<tr><td><input class="edit sh-n" data-i="${i}" value="${esc(s.name)}"></td><td><input class="edit sh-c num" data-i="${i}" type="number" step="0.01" value="${s.charge}" style="width:100px"></td><td><input class="edit sh-k num" data-i="${i}" type="number" step="0.01" value="${s.cost}" style="width:100px"></td><td><button class="btn sm sh-del" data-i="${i}">×</button></td></tr>`).join('') + `<tr><td colspan="4"><button class="btn sm" id="shAdd">+ Add shipping type</button></td></tr></tbody></table>`;
   }
@@ -821,13 +889,13 @@ function renderSettings() {
   $('clientList').innerHTML = cls.map(c => `<option value="${esc(c.name)}">`).join('');
   $('productList').innerHTML = S.products.slice().sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).map(p => `<option value="${esc(p.name)}">`).join('');
 }
-['sSquare','sPack','sDeduct','sBasis','sPortal','sLead','sPayments','cName','cAddr','cEmail','cPhone','cFooter','cRuo'].forEach(id => $(id).addEventListener('input', () => settingsDirty = true));
+['sSquare','sPack','sDeduct','sBasis','sPortal','sLead','sSavings','sOwners','sPayments','cName','cAddr','cEmail','cPhone','cFooter','cRuo'].forEach(id => $(id).addEventListener('input', () => settingsDirty = true));
 $('repsEdit').addEventListener('input', () => settingsDirty = true); $('shipEdit').addEventListener('input', () => settingsDirty = true);
 function readSettingsForm() {
   const st = settings();
   const reps = [...$('repsEdit').querySelectorAll('tr[data-i], tbody tr')].filter(tr => tr.querySelector('.rep-n')).map(tr => ({ name: tr.querySelector('.rep-n').value.trim(), rate: (+tr.querySelector('.rep-r').value || 0) / 100, bonusThreshold: +tr.querySelector('.rep-t').value || null, bonusRate: tr.querySelector('.rep-b').value === '' ? null : (+tr.querySelector('.rep-b').value) / 100, target: +tr.querySelector('.rep-g').value || null })).filter(r => r.name);
   const shipping = [...$('shipEdit').querySelectorAll('tbody tr')].filter(tr => tr.querySelector('.sh-n')).map(tr => ({ name: tr.querySelector('.sh-n').value.trim(), charge: +tr.querySelector('.sh-c').value || 0, cost: +tr.querySelector('.sh-k').value || 0 })).filter(s => s.name);
-  return Object.assign({}, st, { squareFeePct: (+$('sSquare').value || 0) / 100, packagingFallback: +$('sPack').value || 0, deductSquareFromCommission: $('sDeduct').value === 'yes', revenueBasis: $('sBasis').value, clinicPortal: $('sPortal').value !== 'off', leadDays: +$('sLead').value || 14, company: { name: $('cName').value.trim() || 'Zemo', addr: $('cAddr').value.trim(), email: $('cEmail').value.trim(), phone: $('cPhone').value.trim(), footer: $('cFooter').value.trim(), ruo: $('cRuo').value.trim() }, paymentMethods: $('sPayments').value.split(',').map(s => s.trim()).filter(Boolean), reps, shipping });
+  return Object.assign({}, st, { squareFeePct: (+$('sSquare').value || 0) / 100, packagingFallback: +$('sPack').value || 0, deductSquareFromCommission: $('sDeduct').value === 'yes', revenueBasis: $('sBasis').value, clinicPortal: $('sPortal').value !== 'off', leadDays: +$('sLead').value || 14, savingsPct: Math.min(100, Math.max(0, +$('sSavings').value || 0)), owners: $('sOwners').value.split(',').map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^(.*?)\s*(\d+(?:\.\d+)?)\s*%?$/); return m ? { name: m[1].trim(), pct: +m[2] } : { name: s, pct: 0 }; }), company: { name: $('cName').value.trim() || 'Zemo', addr: $('cAddr').value.trim(), email: $('cEmail').value.trim(), phone: $('cPhone').value.trim(), footer: $('cFooter').value.trim(), ruo: $('cRuo').value.trim() }, paymentMethods: $('sPayments').value.split(',').map(s => s.trim()).filter(Boolean), reps, shipping });
 }
 $('saveSettings').onclick = async () => { const st = readSettingsForm(); if (await write('settings', 'main', st)) { settingsDirty = false; toast('Settings saved'); } };
 document.addEventListener('click', e => {
@@ -900,10 +968,12 @@ function closeData(month) {
   const orders = S.orders.filter(o => ym(recDate(o)) === month).sort((a, b) => (recDate(a) + a.num).localeCompare(recDate(b) + b.num)); const calc = orders.map(o => [o, calcOrder(o, ps)]);
   const t = calc.reduce((a, [o, c]) => { a.rev += c.total; a.prod += c.productSales - c.discount; a.disc += c.discount; a.ship += c.shipCharge; a.cogs += c.cogs; a.shipc += c.shipCost; a.pack += c.packaging; a.sq += c.squareCost; a.sqBilled += c.square; a.comm += c.commission; return a; }, { rev: 0, prod: 0, disc: 0, ship: 0, cogs: 0, shipc: 0, pack: 0, sq: 0, sqBilled: 0, comm: 0 });
   const reps = repMonthSummary(month, ps); const bonus = Object.values(reps).reduce((a, r) => a + r.bonus, 0);
-  t.commTotal = t.comm + bonus; t.profit = t.rev - t.sq - t.cogs - t.shipc - t.pack - t.commTotal; t.orders = orders.length; t.aov = orders.length ? t.rev / orders.length : null; t.margin = t.rev ? t.profit / t.rev : null;
+  const rfC = refundsIn(d => ym(d) === month, ps); t.refunds = rfC.amount; t.label = rfC.label; t.restockValue = rfC.restockValue; t.rev -= rfC.amount; t.comm -= rfC.clawback; t.sq -= rfC.feeBack;
+  t.commTotal = t.comm + bonus; t.profit = t.rev - t.sq - t.cogs - t.shipc - t.pack - t.commTotal - t.label + t.restockValue; t.orders = orders.length; t.aov = orders.length ? t.rev / orders.length : null; t.margin = t.rev ? t.profit / t.rev : null;
   const repOrders = {}; for (const [o, c] of calc) if (o.rep) (repOrders[o.rep] = repOrders[o.rep] || []).push({ num: o.num, date: o.date, datePaid: recDate(o), client: o.client, total: c.total, square: c.square, commission: c.commission, paid: !!o.paid });
   // inventory valuation at month end
-  const sold = {}, restocked = {}; for (const o of S.orders) if (o.date <= end) for (const l of o.lines || []) sold[l.product] = (sold[l.product] || 0) + (+l.qty || 0);
+  const sold = {}, restocked = {}; for (const o of S.orders) { if (o.date <= end) for (const l of o.lines || []) sold[l.product] = (sold[l.product] || 0) + (+l.qty || 0);
+    if (o.refund && (o.refund.date || o.date) <= end) for (const x of o.refund.restock || []) sold[x.product] = (sold[x.product] || 0) - (+x.qty || 0); }
   for (const pu of S.purchases) if (pu.category === 'Product' && pu.date <= end) restocked[pu.product] = (restocked[pu.product] || 0) + (+pu.qty || 0);
   const inv = S.products.slice().sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).map(p => { const closing = (+p.opening || 0) - (sold[p.name] || 0) + (restocked[p.name] || 0); const uc = unitCost(p, ps); return { product: p.name, closing, unitCost: uc, value: closing > 0 ? closing * uc : 0 }; });
   const invTotal = inv.reduce((a, r) => a + r.value, 0);
@@ -912,7 +982,7 @@ function closeData(month) {
   const purchases = S.purchases.filter(pu => ym(pu.date) === month).reduce((a, pu) => a + (+pu.total || 0), 0);
   return { month, pnl: t, reps, repOrders, inv, invTotal, recv, recvTotal, purchases };
 }
-function pnlRows(t) { return [['Revenue (product + shipping + card fees billed)', t.rev], ['  Product sales (after discounts of ' + fmt(t.disc || 0) + ')', t.prod], ['  Shipping charged', t.ship], ['  Card fees billed to clients', t.sqBilled || 0], ['Card processing fees paid to Square', -t.sq], ['Cost of product sold (COGS)', -t.cogs], ['Shipping cost', -t.shipc], ['Packaging', -t.pack], ['Sales commission (incl. tier bonus)', -t.commTotal], ['NET PROFIT', t.profit]]; }
+function pnlRows(t) { const opt = (l, v) => v ? [[l, v]] : []; return [['Revenue (product + shipping + card fees billed)', t.rev + (t.refunds || 0)], ['  Product sales (after discounts of ' + fmt(t.disc || 0) + ')', t.prod], ['  Shipping charged', t.ship], ['  Card fees billed to clients', t.sqBilled || 0], ...opt('  Refunds to clinics', -(t.refunds || 0)), ['Card processing fees paid to Square', -t.sq], ['Cost of product sold (COGS)', -t.cogs], ...opt('  Returned stock put back (resalable)', t.restockValue || 0), ['Shipping cost', -t.shipc], ...opt('Return shipping labels', -(t.label || 0)), ['Packaging', -t.pack], ['Sales commission (incl. tier bonus, after clawbacks)', -t.commTotal], ['NET PROFIT', t.profit]]; }
 function renderClose() {
   const months = monthsAvailable(); if (!S.closeMonth || !months.includes(S.closeMonth)) S.closeMonth = months[0];
   $('closeMonth').innerHTML = months.map(m => `<option value="${m}"${m === S.closeMonth ? ' selected' : ''}>${monthLabel(m)}</option>`).join('');
@@ -935,6 +1005,9 @@ function renderClose() {
       (r.threshold ? `<tr><td colspan="6">Tier bonus — ${pct(r.bonusRate)} rate at ${fmt(r.threshold)}/month: ${r.bonusHit ? 'reached' : 'not reached (' + fmt(r.threshold - r.sales) + ' short)'}</td><td class="r num">${fmt(r.bonus)}</td><td></td></tr>` : '') +
       `<tr><td colspan="6"><b>Total commission due</b></td><td class="r num"><b>${fmt(r.total)}</b></td><td></td></tr></tfoot></table></div></div>`; }
   html += `</div>`;
+  // owner distribution
+  { const sp = ownerSplit(t.profit, st); const po = S.payouts.find(p => p.id === 'owner_' + d.month);
+    html += `<div class="card sec"><div class="card-h"><h3>Owner distribution</h3><span class="note">${po && po.paid ? 'Distributed ' + esc(po.datePaid) : 'Not yet distributed'}</span></div>` + (t.profit > 0 ? `<div class="tbl"><table><tbody><tr><td>Net profit</td><td class="r num">${fmt(t.profit)}</td></tr><tr><td>Savings account (${st.savingsPct || 0}%)</td><td class="r num">${fmt(sp.savings)}</td></tr>${sp.shares.map(s => `<tr><td>${esc(s.name)} (${s.pct}% of the rest)</td><td class="r num">${fmt(s.amount)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">No distribution — net profit ${fmt(t.profit)}.</div>`) + `</div>`; }
   // inventory valuation
   const invRows = d.inv.filter(r => r.closing !== 0 || r.value);
   html += `<div class="card sec"><div class="card-h"><h3>Inventory valuation at ${esc(monthEnd(d.month))}</h3><span class="num"><b>${fmt(d.invTotal)}</b></span></div><div class="tbl"><table><thead><tr><th>Product</th><th class="r">Units on hand</th><th class="r">Unit cost</th><th class="r">Value</th></tr></thead><tbody>` +
@@ -980,9 +1053,9 @@ function renderPayouts() {
     $('payBody').innerHTML = reps.map(([n, r]) => { const po = S.payouts.find(p => p.id === payoutId(S.payWeek, n));
       return `<div class="card sec"><div class="card-h"><h3>${esc(n)}</h3><div class="row"><span class="num"><b>Due ${fmt(r.total)}</b></span><button class="btn sm wk-exp" data-rep="${esc(n)}">Export statement</button><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" class="wk-paid" data-rep="${esc(n)}"${po && po.paid ? ' checked' : ''}> Paid${po && po.paid ? ' · ' + esc(po.datePaid) + (po.method ? ' · ' + esc(po.method) : '') : ''}</label></div></div>
         <div class="tbl"><table><thead><tr><th>Order #</th><th>Ordered</th><th>Client paid</th><th>Client</th><th class="r">Order total</th><th class="r">Card fee</th><th class="r">Commission (${pct(r.rate)})</th></tr></thead><tbody>` +
-        r.orders.map(x => `<tr><td class="num">${esc(x.num)}</td><td class="num">${esc(x.date)}</td><td class="num">${esc(x.datePaid)}</td><td>${esc(x.client)}</td><td class="r num">${fmt(x.total)}</td><td class="r num">${fmt(x.square)}</td><td class="r num">${fmt(x.commission)}</td></tr>`).join('') +
+        r.orders.map(x => `<tr${x.refund ? ' class="bad"' : ''}><td class="num">${esc(x.num)}</td><td class="num">${esc(x.date)}</td><td class="num">${esc(x.datePaid)}</td><td>${esc(x.client)}</td><td class="r num">${fmt(x.total)}</td><td class="r num">${fmt(x.square)}</td><td class="r num">${fmt(x.commission)}</td></tr>`).join('') +
         `</tbody><tfoot><tr><td colspan="4">${r.orders.length} orders paid</td><td class="r num">${fmt(r.sales)}</td><td class="r num">${fmt(r.sq)}</td><td class="r num">${fmt(r.base)}</td></tr>` + (r.bonus ? `<tr><td colspan="6">Monthly tier bonus — ${esc(monthLabel(r.bonusMonth))} target reached</td><td class="r num">${fmt(r.bonus)}</td></tr>` : '') + `<tr><td colspan="6"><b>Total due ${payDay(S.payWeek)}</b></td><td class="r num"><b>${fmt(r.total)}</b></td></tr></tfoot></table></div></div>`; }).join(''); }
-  const hist = S.payouts.filter(p => p.week).sort((a, b) => (b.week + b.rep).localeCompare(a.week + a.rep));
+  const hist = S.payouts.filter(p => p.week && !p.owner).sort((a, b) => (b.week + b.rep).localeCompare(a.week + a.rep));
   $('payHistory').innerHTML = hist.length ? `<table><thead><tr><th>Week</th><th>Pay date</th><th>Rep</th><th class="r">Amount</th><th>Status</th><th>Paid on</th></tr></thead><tbody>` + hist.map(p => `<tr><td class="num">${esc(weekLabel(p.week).replace(' (current)', ''))}</td><td class="num">${esc(payDay(p.week))}</td><td>${esc(p.rep)}</td><td class="r num">${fmt(p.amount)}</td><td><span class="chip ${p.paid ? 'good' : 'warn'}">${p.paid ? 'Paid' : 'Pending'}</span></td><td class="num">${esc(p.datePaid || '')}</td></tr>`).join('') + `</tbody></table>` : `<div class="empty">No payouts marked yet. Tick "Paid" above after you send the money each Monday.</div>`;
 }
 $('payWeek').onchange = e => { S.payWeek = e.target.value; renderPayouts(); };
@@ -1079,7 +1152,7 @@ function renderSlip() {
       <div><div class="k">Shipping</div><div>${esc(o.shippingType || '')}</div>${o.tracking ? `<div class="k" style="margin-top:6px">Tracking</div><div style="font-family:var(--mono)">${esc(o.tracking)}<div class="note" style="font-size:.72rem;color:#5b6b7a">${esc(trackUrl(o.tracking))}</div></div>` : ''}${inv && o.payment ? `<div class="k" style="margin-top:6px">Payment</div><div>${esc(o.payment)}</div>` : ''}${o.rep ? `<div class="k" style="margin-top:6px">Account rep</div><div>${esc(o.rep)}</div>` : ''}</div></div>
     <table><thead><tr><th style="width:52%">Item</th><th class="r">Qty</th>${inv ? '<th class="r">Unit price</th><th class="r">Amount</th>' : '<th>Packed</th>'}</tr></thead><tbody>` +
     c.lines.map(l => `<tr><td>${esc(l.product)}<div class="note" style="color:#5b6b7a;font-size:.75rem">Research use only${l.lot ? ' · Lot ' + esc(l.lot) : ''}</div></td><td class="r">${l.qty}</td>${inv ? `<td class="r">${fmt(l.unitPriceUsed)}${l.promo ? `<div class="note" style="color:#5b6b7a;font-size:.72rem">${l.promo}% off</div>` : ''}</td><td class="r">${fmt(l.total)}</td>` : '<td>☐</td>'}</tr>`).join('') + `</tbody></table>` +
-    (inv ? `<div class="totals"><div><span>Products</span><span class="r">${fmt(c.productSales)}</span></div>${c.discount ? `<div><span>Discount</span><span class="r">−${fmt(c.discount)}</span></div>` : ''}<div><span>Shipping</span><span class="r">${fmt(c.shipCharge)}</span></div>${c.square ? `<div><span>Card processing (${pct(st.squareFeePct)})</span><span class="r">${fmt(c.square)}</span></div>` : ''}<div class="big"><span>Total</span><span class="r">${fmt(c.total)}</span></div>${!o.paid ? `<div class="note" style="margin-top:8px;color:#5b6b7a">Pay by Zelle or ACH to avoid the card processing fee — contact us for details.</div>` : ''}</div>` : `<div class="totals"><div><span>Total units</span><span class="r">${c.lines.reduce((a, l) => a + (+l.qty || 0), 0)}</span></div><div><span>Packed by</span><span>____________</span></div><div><span>Checked by</span><span>____________</span></div></div>`) +
+    (inv ? `<div class="totals"><div><span>Products</span><span class="r">${fmt(c.productSales)}</span></div>${c.discount ? `<div><span>Discount</span><span class="r">−${fmt(c.discount)}</span></div>` : ''}<div><span>Shipping</span><span class="r">${fmt(c.shipCharge)}</span></div>${c.square ? `<div><span>Card processing (${pct(st.squareFeePct)})</span><span class="r">${fmt(c.square)}</span></div>` : ''}<div class="big"><span>Total</span><span class="r">${fmt(c.total)}</span></div>${c.refund ? `<div><span>Refund issued${o.refund.date ? ' ' + esc(o.refund.date) : ''}</span><span class="r">−${fmt(c.refund)}</span></div><div class="big"><span>Net</span><span class="r">${fmt(c.total - c.refund)}</span></div>` : ''}${!o.paid ? `<div class="note" style="margin-top:8px;color:#5b6b7a">Pay by Zelle or ACH to avoid the card processing fee — contact us for details.</div>` : ''}</div>` : `<div class="totals"><div><span>Total units</span><span class="r">${c.lines.reduce((a, l) => a + (+l.qty || 0), 0)}</span></div><div><span>Packed by</span><span>____________</span></div><div><span>Checked by</span><span>____________</span></div></div>`) +
     `<div class="ruo">${esc(company().ruo)}</div>
     ${o.notes ? `<div class="foot"><b>Notes:</b> ${esc(o.notes)}</div>` : ''}<div class="foot">${esc(company().footer)} Questions: ${esc(company().email)} · ${esc(company().phone)}</div></div>`;
 }

@@ -91,6 +91,12 @@ Orders → **📦 Pick list**: everything unshipped as one printable sheet — p
 - Inventory shows **30-day sales** and **Runs out in** (days at the last 30 days' pace). REORDER triggers at the reorder point *or* when stock will run out inside your supplier lead time (Settings → Supplier lead time, default 14 days). Restock pre-fills enough for lead time + 30 days.
 - Settings → Sales reps → **Monthly target**: shows a progress bar in Money → Commission by rep and on the rep's own statement.
 
+## Refunds & returns
+Open the order → **Refund / return**. Enter the amount sent back, the refund date, the return-label cost, and tick which units came back resalable. **Fill full refund** does the whole order. Accounting: the refund comes off revenue on the refund date (not the sale date), the label is a cost, resalable units go back into stock at their frozen cost, the rep's commission on the refunded amount is clawed back as a negative line on the next Monday payout, and Square keeps its fee unless you tick that it returned it. Orders shows a **Refunded** chip and filter; the invoice shows the refund and net.
+
+## Owner payout (end of month)
+Money → **Owner payout — end of month**: net profit for the month, 50% to the savings account, the rest split between the owners (default Jeff 50 / Morgan 50; change both in Settings → Owner payout). Lock the month first so the figure stops moving, then tick **Distributed** — it's remembered with the date and amounts, and the close report has an Owner distribution section.
+
 ## Clinic ordering page
 
 Send clinics **https://<your-site>/order**. No login; they see product names and single-unit list prices only (no costs, no other clients), pick quantities, enter clinic/contact/shipping, and submit. The request lands in the **Requests** tab (owner and staff). Click **Approve → create order** to turn it into a real order (volume tier pricing applied, client auto-created if new, rep pre-selected from the client's default). Nothing touches inventory or revenue until approved. Turn the page off in Catalog & Settings → "Clinic ordering page".
