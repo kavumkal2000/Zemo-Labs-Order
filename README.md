@@ -94,6 +94,9 @@ Orders → **📦 Pick list**: everything unshipped as one printable sheet — p
 ## Refunds & returns
 Open the order → **Refund / return**. Enter the amount sent back, the refund date, the return-label cost, and tick which units came back resalable. **Fill full refund** does the whole order. Accounting: the refund comes off revenue on the refund date (not the sale date), the label is a cost, resalable units go back into stock at their frozen cost, the rep's commission on the refunded amount is clawed back as a negative line on the next Monday payout, and Square keeps its fee unless you tick that it returned it. Orders shows a **Refunded** chip and filter; the invoice shows the refund and net.
 
+## Expenses & bank import
+Money → **Expenses**. Morgan's $1,000/week is a fixed expense in Settings (`Morgan — weekly pay 1000 weekly`, counted per Friday); add rent, software, etc. the same way. Log one-offs with the form, or **Import bank CSV** (Bank of America: account → Download → CSV). The import shows deposits vs. revenue recorded for the same dates (the gap = unpaid or missing orders), guesses a category for each charge, skips lines already logged, leaves carrier charges unticked (orders already carry shipping cost), and once actual payments to Morgan are logged they replace her fixed line so nothing double-counts. Owner draws / transfers to savings are tracked but not counted as expenses. Net profit everywhere (Money, close report, owner payout) is after expenses.
+
 ## Owner payout (end of month)
 Money → **Owner payout — end of month**: net profit for the month, 50% to the savings account, the rest split between the owners (default Jeff 50 / Morgan 50; change both in Settings → Owner payout). Lock the month first so the figure stops moving, then tick **Distributed** — it's remembered with the date and amounts, and the close report has an Owner distribution section.
 

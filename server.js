@@ -8,7 +8,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const PORT = process.env.PORT || 8080;
 const DATA_DIR = process.env.DATA_DIR || __dirname;
 const DATA = path.join(DATA_DIR, 'data.json'), USERS = path.join(DATA_DIR, 'users.json'), SECRET_FILE = path.join(DATA_DIR, 'secret.key'), BACKUPS = path.join(DATA_DIR, 'backups');
-const COLS = ['settings', 'products', 'clients', 'orders', 'purchases', 'priceHistory', 'payouts', 'closes', 'requests', 'audit'];
+const COLS = ['settings', 'products', 'clients', 'orders', 'purchases', 'priceHistory', 'payouts', 'closes', 'requests', 'expenses', 'audit'];
 const OWNER_ONLY = new Set(['settings', 'products', 'priceHistory', 'payouts', 'closes']);
 const AUDIT_MAX = 5000;
 function audit(user, action, col, id, before, after) { const label = (after && (after.num || after.name || after.clinic)) || (before && (before.num || before.name || before.clinic)) || id; const e = { id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), by: user.username, action, col, docId: id, label: String(label).slice(0, 80) };
@@ -140,6 +140,7 @@ function viewFor(user, col, docs) {
   if (col === 'settings') return docs.map(s => ({ id: s.id, squareFeePct: s.squareFeePct, deductSquareFromCommission: s.deductSquareFromCommission, revenueBasis: s.revenueBasis, reps: (s.reps || []).filter(r => r.name === user.rep), shipping: (s.shipping || []).map(x => ({ name: x.name, charge: x.charge, cost: 0 })), paymentMethods: [] }));
   if (col === 'products') return docs.map(p => ({ id: p.id, name: p.name, order: p.order }));
   if (col === 'payouts') return docs.filter(p => p.rep === user.rep);
+  if (col === 'expenses') return [];
   if (col === 'audit') return [];
   if (col === 'closes') return docs.map(c => ({ id: c.id, closedAt: c.closedAt, snapshot: { month: c.snapshot.month, pnl: {}, reps: Object.fromEntries(Object.entries(c.snapshot.reps || {}).filter(([n]) => n === user.rep)), repOrders: Object.fromEntries(Object.entries(c.snapshot.repOrders || {}).filter(([n]) => n === user.rep)), inv: [], invTotal: 0, recv: [], recvTotal: 0, purchases: 0 } }));
   return [];
